@@ -1,12 +1,13 @@
 import OMAStatements.S_oeis_a073023
 
--- Credit: @tjgksruf9801 (shorter proof). n = 102: the partial sum is 1025, and
--- 1025 ^ 2 ≤ 102 ^ 3, so 1025 ≤ 102 ^ (3 / 2).
+-- OEIS A073023 (https://oeis.org/A073023). Statement and witness: @eltociear (#22436).
+-- First disproof: @Genbox (#27847). Earlier shortenings: @tjgksruf9801 (#37304)
+-- and @romechenko (#55299). The same baseline appears in @VashaTS's #58792.
+-- Credit: @science-prince (shorter disproof). Square both sides at n = 102.
+-- The proposed strict inequality would give 1061208 < 1050625.
 
 theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a073023.main) := fun h => by
-  have := h 102 (by decide)
-  rw [show ∑ k ∈ Finset.Icc 1 102, OMA.S_oeis_a073023.a k = 1025 by
-    unfold OMA.S_oeis_a073023.a; decide +kernel, show (3 : ℝ) / 2 = 1 + 1 / 2 by norm_num,
-    Real.rpow_add (by norm_num), ← Real.sqrt_eq_rpow] at this
+  have := pow_lt_pow_left₀ (h 102 (by decide)) (by positivity) two_ne_zero
+  rw [show ∑ k ∈ Finset.Icc 1 102, OMA.S_oeis_a073023.a k = 1025 by decide +kernel,
+    ← Real.rpow_mul_natCast (by positivity)] at this
   norm_num at this
-  nlinarith [Real.sq_sqrt (show (0 : ℝ) ≤ 102 by norm_num), Real.sqrt_nonneg 102]
