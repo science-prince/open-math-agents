@@ -3,6 +3,13 @@ import Mathlib
 
 /-!
 # Cubic supercongruences for every positive exponential iterate of OEIS A184423
+Modified by WZMStudio (@science-prince) from @RGerhardt-Pressmind's proof
+https://github.com/lefttosolve2/open-math-agents/pull/122582
+(main blob faef182040054da916a9c308e541a11437be6975, Apache-2.0).
+The strict rounding estimate below strengthens the carry term from 3(r−t)
+to 4(r−t) after the factorial cost. The deficit count uses indicators,
+and the final step takes the larger of two bounds at the top level.
+Unneeded auxiliary results have been omitted. The final congruence is cubic.
 
 Peter Bala formulated this conjecture in the OEIS. Roberto Blanco Gómez proved it
 in Corollary 5, Table 1, of “Full supercongruence towers for exponential transforms
@@ -17,7 +24,7 @@ Sarvesh Kapre (@sarveshkapre), `proofs/oeis-a362733.lean`, commit
 (https://github.com/lefttosolve2/open-math-agents/pull/54936).
 Copyright 2026 Guillaume Baud and the Left to Solve contributors.
 Licensed under the Apache License, Version 2.0. Reused lemmas include
-`choose_relative_scaling`, `OddPrime.cubic_tuple_weight`, `reversionLog_coeff`
+`choose_relative_scaling`, `OddPrime.cubic_tuple_weight (strengthened below)`, `reversionLog_coeff`
 and `reversionLog_consecutive`.
 
 For A184423 the factorial ratio contains one more central binomial factor than
@@ -50,27 +57,6 @@ theorem central_mul_factorial (n : ℕ) : central n * (n !) ^ 3 = (3 * n) ! := b
   calc
     _ = (3 * n).choose n * (n ! * ((2 * n).choose n * n ! * n !)) := by ring
     _ = _ := by rw [h₂, ← mul_assoc, h₁]
-
-theorem remainder_sum_positive_quotient (s : Finset ι) (a : ι → ℕ) {q : ℕ}
-    (hdiv : q ∣ ∑ i ∈ s, a i)
-    (h : ∃ i ∈ s, ¬q ∣ a i) : 0 < (∑ i ∈ s, a i % q) / q := by
-  obtain ⟨i, hi, hai⟩ := h
-  have hp : 0 < ∑ i ∈ s, a i % q :=
-    (Nat.pos_of_ne_zero (mt Nat.dvd_of_mod_eq_zero hai)).trans_le
-      (single_le_sum (fun j _ => Nat.zero_le (a j % q)) hi)
-  have hrem (u : Finset ι) : (∑ j ∈ u, a j % q) % q = (∑ j ∈ u, a j) % q := by
-    induction u using Finset.cons_induction with
-    | empty => simp
-    | cons i s hi ih =>
-      simp only [sum_cons]
-      calc
-        _ = (a i % q + (∑ j ∈ s, a j % q) % q) % q := by rw [Nat.add_mod_mod]
-        _ = _ := by rw [ih, Nat.mod_add_mod, Nat.add_mod_mod]
-  have he := Nat.mod_add_div (∑ j ∈ s, a j % q) q
-  rw [hrem s, Nat.mod_eq_zero_of_dvd hdiv, zero_add] at he
-  by_contra! hzero
-  simp [Nat.eq_zero_of_le_zero hzero] at he
-  omega
 
 end DeBruijnTernary
 
@@ -271,7 +257,6 @@ private theorem parameter_change {g F : ℚ⟦X⟧} (hg : constantCoeff g = 0) (
       rw [show W = _ from rfl, coeff_parameter_weighted hg hle, if_neg hne, mul_zero]
     · simp
 
-
 private def parameterInv (g : ℚ⟦X⟧) (hg : constantCoeff g = 0) : ℚ⟦X⟧ :=
   (parameter g).substInvOfIsUnit (by rw [parameter_linear hg]; exact isUnit_one)
 
@@ -346,7 +331,6 @@ theorem reversionLog_coeff {L : ℚ⟦X⟧} (hL : constantCoeff L = 0) {c n : �
   calc
     _ = (c : ℚ) * ((n : ℚ) * coeff n (reversionLog L hL c)) := by ring
     _ = _ := he.symm
-
 
 private theorem subst_parameter_injective {g : ℚ⟦X⟧} (hg : constantCoeff g = 0) :
     Function.Injective (PowerSeries.subst (parameter g) : ℚ⟦X⟧ → ℚ⟦X⟧) := by
@@ -471,21 +455,6 @@ theorem unitFactorial_step {p q : ℕ} (hq : p ∣ q) (k : ℕ) :
   · intro i hi
     simp only [mem_filter, mem_Ico] at hi
     rw [mul_comm k q, Nat.sub_add_cancel hi.1.1]
-
-theorem cast_unitFactorial_multiple {p q : ℕ} (hq : p ∣ q) (k : ℕ) :
-    (unitFactorial p (q*k) : ZMod q) = (unitBlock p q 0 : ZMod q)^k := by
-  induction k with
-  | zero => simp [unitFactorial, unitIndices]
-  | succ k ih =>
-    rw [unitFactorial_step hq, Nat.cast_mul, ih, pow_succ]
-    have hcast (j : ℕ) : (unitBlock p q j : ZMod q) =
-        ∏ i ∈ unitIndices p q, (i : ZMod q) := by
-      unfold unitBlock
-      rw [Nat.cast_prod]
-      apply prod_congr rfl
-      intro i hi
-      simp [Nat.cast_add, Nat.cast_mul]
-    rw [hcast k, hcast 0]
 
 theorem unitFactorial_not_dvd {p : ℕ} (hp : p.Prime) (n : ℕ) :
     ¬p ∣ unitFactorial p n := by
@@ -718,20 +687,6 @@ def reduction (p : ℕ) [Fact p.Prime] : primeLocal p →+* ZMod p where
   map_add' := localResidue_add
   map_mul' := localResidue_mul
 
-theorem reduction_of_nat_fraction {a b : ℕ} (hb : ¬p ∣ b) (x : primeLocal p)
-    (hx : x.val = (a : ℚ)/(b : ℚ)) :
-    reduction p x = (a : ZMod p)/(b : ZMod p) := by
-  have hbQ : (b : ℚ) ≠ 0 := by
-    exact_mod_cast (show b ≠ 0 from fun e => hb (e ▸ dvd_zero p))
-  have hbZ : (b : ZMod p) ≠ 0 :=
-    fun h => hb ((ZMod.natCast_eq_zero_iff b p).1 h)
-  apply (eq_div_iff hbZ).2
-  have hmul : x * (b : primeLocal p) = (a : primeLocal p) := by
-    apply Subtype.ext
-    change x.val*(b : ℚ) = (a : ℚ)
-    rw [hx, div_mul_cancel₀ _ hbQ]
-  simpa only [map_mul, map_natCast] using congrArg (reduction p) hmul
-
 theorem valGE_one_of_reduction_zero (x : primeLocal p) (hx : reduction p x = 0) :
     valGE p 1 x.val := by
   rcases eq_or_ne x.val 0 with h0 | h0
@@ -778,7 +733,6 @@ private theorem pow_congr_expand {f : ℚ⟦X⟧} (hf : ∀ i, valGE p 0 (coeff 
   rw [← hMap, coeff_map]
   exact ho
 
-
 /-- A coefficient at the first possible degree of the left factor sees
 only the constant coefficient of the right factor. -/
 private theorem coeff_mul_first {f g : ℚ⟦X⟧} {n : ℕ}
@@ -794,7 +748,6 @@ private theorem coeff_mul_first {f g : ℚ⟦X⟧} {n : ℕ}
       apply Prod.ext <;> omega
     simp [hf p.1 hlt]
   · simp
-
 
 private theorem pow_first_difference {f g : ℚ⟦X⟧} {n : ℕ}
     (hf : constantCoeff f = 1) (hg : constantCoeff g = 1)
@@ -932,7 +885,6 @@ private theorem prod_one_add_of_square_zero {R : Type*} [CommRing R]
   | cons i s hi ih =>
     rw [prod_cons, sum_cons, ih]
     linear_combination (a i * ∑ j ∈ s, a j) * hx
-
 
 private theorem unitIndices_complement {p q i : ℕ} (hq : p ∣ q) (hi : i ∈ unitIndices p q) :
     q - i ∈ unitIndices p q := by
@@ -1136,7 +1088,6 @@ theorem cast_unitBlock_step (p : ℕ) (hp : p.Prime) (hodd : 3 ≤ p) (t k : ℕ
     linear_combination he
   exact sub_eq_zero.mp (hsum.mul_right_cancel (hz.trans (zero_mul _).symm))
 
-
 private theorem cast_unitFactorial_odd (p : ℕ) (hp : p.Prime) (hodd : 3 ≤ p) (t k : ℕ) :
     let q := p^(t+1)
     let R := ZMod (p^blockOrder p t)
@@ -1225,30 +1176,6 @@ theorem choose_relative_scaling {p t a b : ℕ} (hp : p.Prime) (hp3 : 3 ≤ p)
       rw [Nat.cast_pow, padicValRat.pow, padicValRat.self hp.one_lt, mul_one]
     rw [hMval, padicValRat.of_int]
     omega
-
-/-- The inverse squares of all units modulo a prime power sum to zero
-after reduction to the prime field, for primes at least five. -/
-theorem sum_reduced_inv_sq (p : ℕ) (hp : p.Prime) (hp5 : 5 ≤ p) {t : ℕ} (ht : 0 < t) :
-    ∑ i ∈ unitIndices p (p^t), ((i : ZMod p)⁻¹)^2 = 0 := by
-  have : Fact p.Prime := ⟨hp⟩
-  let red : ZMod (p^t) →+* ZMod p := ZMod.castHom (dvd_pow_self p ht.ne') _
-  have h := congrArg red (sum_unitIndices_inv_sq p hp (by omega) t ht)
-  rw [map_zero, map_mul, map_ofNat, map_sum] at h
-  have hmap : ∀ i ∈ unitIndices p (p^t),
-      red (((i : ZMod (p^t))⁻¹)^2) = ((i : ZMod p)⁻¹)^2 := by
-    intro i hi
-    have hu := (ZMod.isUnit_natCast_iff_not_dvd_pow hp ht).2 (mem_unitIndices.mp hi).2
-    rw [map_pow]
-    change (ZMod.castHom _ (ZMod p) ((i : ZMod (p^t))⁻¹))^2 = _
-    rw [inv_castHom _ hu, map_natCast]
-  rw [sum_congr rfl hmap] at h
-  have hn : (3 : ZMod p) ≠ 0 := by
-    intro hz
-    have hd := (ZMod.natCast_eq_zero_iff 3 p).1 hz
-    have := Nat.le_of_dvd (by decide : 0 < 3) hd
-    omega
-  exact (mul_eq_zero.mp h).resolve_left hn
-
 
 end DeBruijnTernary
 
@@ -1362,18 +1289,6 @@ theorem central_valuation_mul_prime (j : ℕ) :
     padicValNat_factorial_mul (p := p) (3*j),padicValNat_factorial_mul (p := p) j] at h
   omega
 
-/-- Absolute precision includes the valuation of the smaller multinomial. -/
-theorem central_delta {n t : ℕ} (hp : p.Prime) (hp5 : 5 ≤ p) (hn : p^t ∣ n) :
-    PrimeLocal.valGE p (3*((t : ℤ)+1)+(padicValNat p (central n) : ℤ))
-      ((central (p*n) : ℚ)-(central n : ℚ)) := by
-  have hs : (central n : ℚ) ≠ 0 := by exact_mod_cast (central_pos n).ne'
-  have h0 : PrimeLocal.valGE p (padicValNat p (central n) : ℤ) (central n : ℚ) :=
-    Or.inr (by rw [padicValRat.of_nat])
-  have he : (central (p*n) : ℚ)-(central n : ℚ) =
-      ((central (p*n) : ℚ)/(central n : ℚ)-1)*(central n : ℚ) := by field_simp
-  rw [he]
-  exact PrimeLocal.valGE_mul (central_relative hp hp5 hn) h0
-
 theorem central_valuation_remainders {j b : ℕ} (hb : Nat.log p (3*j) < b) :
     padicValNat p (central j) =
       ∑ k ∈ Ico 1 b, (3*(j%p^k))/p^k := by
@@ -1395,52 +1310,32 @@ private def extraAt (q j : ℕ) : ℕ := (3*(j%q))/q
 private def activeAt (s : Finset ι) (a : ι → ℕ) (q : ℕ) : Finset ι :=
   s.filter fun i => ¬q ∣ a i
 
-/-- A positive remainder at a place forces at least two active parts,
-and at least one multinomial contribution if exactly two are active. -/
+/-- Each active place contributes at least four. A nonzero sum of residues
+is at least q. Multiplying by three and rounding each term strictly up at
+the active indices gives a strict lower bound of three on the weight. -/
 private theorem active_level_bound (s : Finset ι) (a : ι → ℕ) {q : ℕ}
     (hq0 : 0 < q) (hdiv : q ∣ ∑ i ∈ s, a i) (hex : ∃ i ∈ s, ¬q ∣ a i) :
-    3 ≤ (activeAt s a q).card + ∑ i ∈ s, extraAt q (a i) := by
-  classical
-  let u := activeAt s a q
-  have hsumpos := remainder_sum_positive_quotient s a hdiv hex
-  have hqsum : q ≤ ∑ i ∈ s, a i%q := by
-    have h : 1 ≤ (∑ i ∈ s, a i%q)/q := hsumpos
-    simpa using (Nat.le_div_iff_mul_le hq0).1 h
-  have hsumeq : (∑ i ∈ u, a i%q) = ∑ i ∈ s, a i%q := by
-    unfold u activeAt
-    rw [sum_filter]
-    apply sum_congr rfl
-    intro i _
-    by_cases hi : q ∣ a i <;> simp [hi,Nat.mod_eq_zero_of_dvd]
-  rw [← hsumeq] at hqsum
-  by_cases h3 : 3 ≤ u.card
-  · exact h3.trans (Nat.le_add_right _ _)
-  have h2 : 2 ≤ u.card := by
-    by_contra! hh
-    by_cases he : u.card = 0
-    · have hempty := card_eq_zero.mp he
-      simp [hempty] at hqsum
-      omega
-    · obtain ⟨i,hi⟩ := card_eq_one.mp (show u.card = 1 by omega)
-      rw [hi,sum_singleton] at hqsum
-      have := Nat.mod_lt (a i) hq0
-      omega
-  have hu : u.card = 2 := by omega
-  have hsum : 1 ≤ ∑ i ∈ s, extraAt q (a i) := by
-    by_contra! hh
-    have hz : ∑ i ∈ s, extraAt q (a i) = 0 := by omega
-    have hz' := sum_eq_zero_iff_of_nonneg (fun i hi => Nat.zero_le (extraAt q (a i))) |>.mp hz
-    obtain ⟨i,j,hij,hu'⟩ := card_eq_two.mp hu
-    have hi : i ∈ s := (mem_filter.mp (show i ∈ u by simp [hu'])).1
-    have hj : j ∈ s := (mem_filter.mp (show j ∈ u by simp [hu'])).1
-    have hi' : 3*(a i%q) < q := (Nat.div_eq_zero_iff.mp (hz' i hi)).resolve_left hq0.ne'
-    have hj' : 3*(a j%q) < q := (Nat.div_eq_zero_iff.mp (hz' j hj)).resolve_left hq0.ne'
-    rw [hu',sum_insert (by simp [hij]),sum_singleton] at hqsum
-    omega
-  change 3 ≤ u.card + _
-  omega
-
-
+    4 ≤ (activeAt s a q).card + ∑ i ∈ s, extraAt q (a i) := by
+  obtain ⟨i, hi, hn⟩ := hex
+  have hd := Nat.mod_eq_zero_of_dvd hdiv
+  rw [sum_nat_mod] at hd
+  have hq : q ≤ ∑ j ∈ s, a j % q :=
+    Nat.le_of_dvd ((Nat.pos_of_ne_zero (mt Nat.dvd_of_mod_eq_zero hn)).trans_le
+      (single_le_sum (fun j _ => Nat.zero_le (a j % q)) hi)) (Nat.dvd_of_mod_eq_zero hd)
+  change 3 < _
+  apply Nat.lt_of_mul_lt_mul_left (a := q)
+  rw [mul_comm q 3, activeAt, card_filter, ← sum_add_distrib, mul_sum]
+  refine (Nat.mul_le_mul_left 3 hq).trans_lt ?_
+  rw [mul_sum]
+  have strict (j : ι) (hj : ¬q ∣ a j) :
+      3*(a j%q) < q*((if ¬q ∣ a j then 1 else 0) + extraAt q (a j)) := by
+    rw [if_pos hj, add_comm 1]
+    exact Nat.lt_mul_div_succ _ hq0
+  refine sum_lt_sum ?_ ⟨i,hi,strict i hn⟩
+  intro j _
+  by_cases hj : q ∣ a j
+  · simp [Nat.mod_eq_zero_of_dvd hj]
+  · exact (strict j hj).le
 
 private theorem active_deficits (s : Finset ι) (a : ι → ℕ) {r : ℕ}
     (hpos : ∀ i ∈ s, a i ≠ 0) :
@@ -1449,29 +1344,11 @@ private theorem active_deficits (s : Finset ι) (a : ι → ℕ) {r : ℕ}
   classical
   have hs (k : ℕ) : (activeAt s a (p^k)).card =
       ∑ i ∈ s, (if padicValNat p (a i) < k then 1 else 0 : ℕ) := by
-    unfold activeAt
-    rw [← sum_filter_add_sum_filter_not s (fun i => p^k ∣ a i)]
-    rw [sum_filter]
-    have he : (∑ i ∈ s, if p^k ∣ a i then (if padicValNat p (a i) < k then 1 else 0 : ℕ) else 0) = 0 := by
-      apply sum_eq_zero
-      intro i hi
-      by_cases hh : p^k ∣ a i
-      · have h := (padicValNat_dvd_iff_le (hpos i hi)).1 hh
-        simp [hh, not_lt_of_ge h]
-      · simp [hh]
-    have hf : (∑ i ∈ s.filter (fun i => ¬p^k ∣ a i),
-        (if padicValNat p (a i) < k then 1 else 0 : ℕ)) = (s.filter (fun i => ¬p^k ∣ a i)).card := by
-      calc
-        _ = ∑ _i ∈ s.filter (fun i => ¬p^k ∣ a i), (1 : ℕ) := by
-          apply sum_congr rfl
-          intro i hi
-          have hm := mem_filter.mp hi
-          have hh : padicValNat p (a i) < k := by
-            by_contra! h
-            exact hm.2 ((padicValNat_dvd_iff_le (hpos i hm.1)).2 h)
-          simp [hh]
-        _ = _ := by simp
-    rw [he,zero_add,hf]
+    rw [activeAt, card_filter]
+    apply sum_congr rfl
+    intro i hi
+    simp only [padicValNat_dvd_iff_le (hpos i hi), not_le]
+
   simp_rw [hs]
   rw [sum_comm]
   apply sum_congr rfl
@@ -1501,18 +1378,19 @@ private theorem combined_level_sum (s : Finset ι) (a : ι → ℕ) {r : ℕ}
   rw [mem_Ico] at hk ⊢
   exact ⟨hk.1,hk.2.trans_le (le_max_left _ _)⟩
 
-/-- Carries in the multinomial factors supply the third power at each
-active place, with enough surplus to absorb the exponential factorial. -/
-theorem cubic_tuple_weight (s : Finset ι) (a : ι → ℕ) {r t : ℕ}
+/-- The strict rounding bound contributes four at each active level.
+At the top we also have the cardinality bound, which covers the factorial. -/
+
+theorem quartic_tuple_weight (s : Finset ι) (a : ι → ℕ) {r t : ℕ}
     (hp5 : 5 ≤ p) (ht : t < r)
     (hpos : ∀ j ∈ s, a j ≠ 0) (hdiv : p^r ∣ ∑ j ∈ s, a j)
     (hlow : ∀ i ∈ s, padicValNat p (a i) < r)
     (hmin : ∃ j ∈ s, padicValNat p (a j) = t) :
-    3*(r-t)+padicValNat p (s.card !) ≤
+    4*(r-t)+padicValNat p (s.card !) ≤
       ∑ i ∈ s, ((r-padicValNat p (a i))+padicValNat p (central (a i))) := by
   classical
   let g : ℕ → ℕ := fun k => (activeAt s a (p^k)).card + ∑ i ∈ s, extraAt (p^k) (a i)
-  have hlevel : ∀ k, t < k → k ≤ r → 3 ≤ g k := by
+  have hlevel : ∀ k, t < k → k ≤ r → 4 ≤ g k := by
     intro k htk hkr
     obtain ⟨i,hi,hval⟩ := hmin
     have hex : ¬p^k ∣ a i := by
@@ -1521,9 +1399,9 @@ theorem cubic_tuple_weight (s : Finset ι) (a : ι → ℕ) {r t : ℕ}
       omega
     exact active_level_bound s a (pow_pos (Fact.out (p := p.Prime)).pos _)
       ((pow_dvd_pow p hkr).trans hdiv) ⟨i,hi,hex⟩
-  have hlocal : 3*(r-(t+1)) ≤ ∑ k ∈ Ico 1 r, g k := by
+  have hlocal : 4*(r-(t+1)) ≤ ∑ k ∈ Ico 1 r, g k := by
     calc
-      3*(r-(t+1)) = ∑ k ∈ Ico (t+1) r, (3 : ℕ) := by
+      4*(r-(t+1)) = ∑ k ∈ Ico (t+1) r, (4 : ℕ) := by
         simp [Nat.card_Ico,mul_comm]
       _ ≤ ∑ k ∈ Ico (t+1) r, g k := by
         apply sum_le_sum
@@ -1537,34 +1415,23 @@ theorem cubic_tuple_weight (s : Finset ι) (a : ι → ℕ) {r t : ℕ}
     intro i hi hd
     have h := (padicValNat_dvd_iff_le (hpos i hi)).1 hd
     exact (not_lt_of_ge h) (hlow i hi)
-  have hm : 2 ≤ s.card := by
-    obtain ⟨i,hi,_⟩ := hmin
-    by_contra! h
-    have he : s.card = 1 := by
-      have := card_pos.mpr ⟨i,hi⟩
-      omega
-    obtain ⟨j,hj⟩ := card_eq_one.mp he
-    rw [hj,sum_singleton] at hdiv
-    have hmem : j ∈ s := by simp [hj]
-    exact (not_lt_of_ge ((padicValNat_dvd_iff_le (hpos j hmem)).1 hdiv)) (hlow j hmem)
-  have hfact := sub_one_mul_padicValNat_factorial_lt_of_ne_zero p (show s.card ≠ 0 by omega)
-  have hfour : 4*padicValNat p (s.card !) ≤ (p-1)*padicValNat p (s.card !) :=
-    Nat.mul_le_mul_right _ (by omega)
-  have hlast : 3+padicValNat p (s.card !) ≤ g r := by
-    by_cases h2 : s.card = 2
-    · have hv : padicValNat p (s.card !) = 0 := by omega
-      simpa only [hv,add_zero] using hlevel r ht le_rfl
-    · have h3 : 3 ≤ s.card := by omega
-      change _ ≤ (activeAt s a (p^r)).card + _
+  have hlast : 4+padicValNat p (s.card !) ≤ g r := by
+    have hl := hlevel r ht le_rfl
+    have hc : s.card ≤ g r := by
+      unfold g
       rw [hactive]
-      omega
+      exact Nat.le_add_right _ _
+    obtain ⟨i,hi,_⟩ := hmin
+    have hf := sub_one_mul_padicValNat_factorial_lt_of_ne_zero p (card_pos.mpr ⟨i,hi⟩).ne'
+    have h4 := Nat.mul_le_mul_right (padicValNat p (s.card !)) (show 4 ≤ p-1 by omega)
+    omega
+
   have hfull : (∑ k ∈ Ico 1 (r+1), g k) = (∑ k ∈ Ico 1 r, g k)+g r := by
     exact sum_Ico_succ_top (f := g) (by omega : 1 ≤ r)
   have hbound := combined_level_sum (p := p) s a (r := r) hpos
   change (∑ k ∈ Ico 1 (r+1), g k) ≤ _ at hbound
   rw [hfull] at hbound
   omega
-
 
 end DeBruijnTernary.OddPrime
 
@@ -1642,9 +1509,9 @@ theorem mixed_tuple_weight (s : Finset ι) (a : ι → ℕ) {r t : ℕ}
     (hpos : ∀ j ∈ s, a j ≠ 0) (hdiv : p^r ∣ ∑ j ∈ s, a j)
     (hlow : ∀ i ∈ s, padicValNat p (a i) < r)
     (hmin : ∃ j ∈ s, padicValNat p (a j) = t) :
-    3*(r-t)+padicValNat p (s.card !) ≤
+    4*(r-t)+padicValNat p (s.card !) ≤
       ∑ i ∈ s, ((r-padicValNat p (a i))+padicValNat p (mixed (a i))) := by
-  refine (OddPrime.cubic_tuple_weight s a hp5 ht hpos hdiv hlow hmin).trans ?_
+  refine (OddPrime.quartic_tuple_weight s a hp5 ht hpos hdiv hlow hmin).trans ?_
   apply Finset.sum_le_sum
   intro j hj
   unfold mixed
@@ -1663,7 +1530,6 @@ theorem mixed_delta {n t : ℕ} (hp : p.Prime) (hp5 : 5 ≤ p) (hn : p^t ∣ n) 
   rw [he]
   exact PrimeLocal.valGE_mul (mixed_relative hp hp5 hn) h0
 
-
 end Valuations
 
 def mixedLog : ℚ⟦X⟧ :=
@@ -1676,7 +1542,6 @@ def mixedLog : ℚ⟦X⟧ :=
 For positive `c`, Lagrange inversion identifies this with the literal iteration. -/
 noncomputable def closedMixed (c n : ℕ) : ℚ :=
   coeff n (formalExp (C ((c*n : ℕ) : ℚ) * mixedLog)) / (c : ℚ)
-
 
 noncomputable section
 
@@ -1710,7 +1575,6 @@ theorem mixedIterate_eq_closed {c n : ℕ} (hc : c ≠ 0) (hn : n ≠ 0) :
   push_cast at *
   field_simp at h ⊢
   nlinarith
-
 
 end
 
@@ -1867,7 +1731,7 @@ theorem low_tuple_cubic {n r : ℕ} (hp : p.Prime) (hp5 : 5 ≤ p)
   let B : ι → ℚ := fun i => beta p n r (a i)
   let w : ι → ℤ := fun i => partWeight p n r (a i)
   let w₀ : ι → ℕ := fun i => (r-padicValNat p (a i))+padicValNat p (mixed (a i))
-  have hW : 3*(r-t)+padicValNat p (M !) ≤ ∑ j ∈ s, w₀ j :=
+  have hW : 4*(r-t)+padicValNat p (M !) ≤ ∑ j ∈ s, w₀ j :=
     mixed_tuple_weight s a hp5 ht hpos hdiv hlow ⟨i,hi,rfl⟩
   have hw : (∑ j ∈ s, w j) = (M : ℤ)*h + ((∑ j ∈ s, w₀ j) : ℤ) := by
     have he : ∀ j ∈ s, w j = (h : ℤ)+(w₀ j : ℤ) := by
@@ -1913,7 +1777,6 @@ theorem low_tuple_cubic {n r : ℕ} (hp : p.Prime) (hp5 : 5 ≤ p)
     apply PrimeLocal.valGE_mono _ (PrimeLocal.valGE_mul (AperyOdd.prod_difference ha hb hd) hinv)
     rw [hw]
     omega
-
 
 end Bala184423
 
@@ -1973,7 +1836,6 @@ theorem low_exp_congruence {n r D : ℕ} (hp : p.Prime) (hp5 : 5 ≤ p) (hD : p^
       prod_eq_zero hj (by simp [lowBeta, hd])
     rw [haa, hbb, mul_zero, sub_zero]
     exact PrimeLocal.valGE_zero _ _
-
 
 private theorem mixed_iterate {j : ℕ} (hp : p.Prime) (hp5 : 5 ≤ p) (k : ℕ) :
     PrimeLocal.valGE p (3*((padicValNat p j : ℤ)+1))
