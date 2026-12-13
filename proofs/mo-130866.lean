@@ -1,6 +1,11 @@
 import OMAStatements.S_mo_130866
 
--- Credit: @AgenticEdge-CA
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 Guillaume Baud and the Left to Solve contributors.
+-- Credit: @AgenticEdge-CA (original proof, #273102)
+-- Statement: @deepqntm (#184541) for https://mathoverflow.net/questions/130866
+-- Shorter proof by @science-prince. Adapted from the Apache-2.0 source
+-- https://github.com/lefttosolve2/open-math-agents/pull/273102
 
 /-!
 Nonattainment in dimension two.
@@ -21,7 +26,7 @@ If C has not saved area, two applications of the triangle estimate in fan
 force both A and B to be triangles. In this case a different line through
 zero cuts off positive area whose reflection lies in the retained half.
 -/
-open MeasureTheory OMA.S_mo_130866
+open MeasureTheory OMA.S_mo_130866 Set Metric
 open scoped Pointwise ENNReal
 
 namespace CriticalBody
@@ -44,16 +49,14 @@ private theorem exists_admissible (hc : IsCompact K) :
     have h := (hR _ hvK).trans_lt hRc
     rw [norm_smul, Real.norm_eq_abs, abs_of_pos hcpos] at h
     exact (mul_lt_mul_iff_right₀ hcpos).mp (by simpa using h)
-  have hu0 : u = 0 := by
-    ext i
-    obtain ⟨z, hz⟩ := (b.mem_span_iff_repr_mem ℤ u).mp hu i
-    have he : (z : ℝ) = u i := by
-      simpa [b] using hz
-    have hzi := (PiLp.norm_apply_le u i).trans_lt hu1
-    rw [Real.norm_eq_abs, ← he, ← Int.cast_abs, ← Int.cast_one, Int.cast_lt,
-      Int.abs_lt_one_iff] at hzi
-    simpa [hzi] using he.symm
-  simp [hu0]
+  suffices u = 0 by simp [this]
+  ext i
+  obtain ⟨z, hz⟩ := (b.mem_span_iff_repr_mem ℤ u).mp hu i
+  have he : (z : ℝ) = u i := by simpa [b] using hz
+  have hzi := (PiLp.norm_apply_le u i).trans_lt hu1
+  rw [Real.norm_eq_abs, ← he, ← Int.cast_abs, ← Int.cast_one, Int.cast_lt,
+    Int.abs_lt_one_iff] at hzi
+  simpa [hzi] using he.symm
 
 private theorem fundamental_volume (b : Module.Basis (Fin n) ℝ (E n)) :
     volume (ZSpan.fundamentalDomain b) = ENNReal.ofReal (latticeDet b) := by
@@ -76,20 +79,20 @@ private theorem fundamental_volume (b : Module.Basis (Fin n) ℝ (E n)) :
 private theorem det_pos (hK : IsConvexBodyAroundOrigin K) : 0 < criticalDet K := by
   obtain ⟨r, hr, hsub⟩ := Metric.mem_nhds_iff.mp (mem_interior_iff_mem_nhds.mp hK.2.2)
   obtain ⟨b, hb⟩ := exists_admissible hK.1
-  have hvol : 0 < (volume (Metric.ball (0 : E n) r)).toReal :=
-    ENNReal.toReal_pos (Metric.measure_ball_pos volume _ hr).ne' measure_ball_lt_top.ne
-  apply lt_of_lt_of_le (show 0 < (volume (Metric.ball (0 : E n) r)).toReal /
+  have hvol : 0 < (volume (ball (0 : E n) r)).toReal :=
+    ENNReal.toReal_pos (measure_ball_pos volume _ hr).ne' measure_ball_lt_top.ne
+  apply lt_of_lt_of_le (show 0 < (volume (ball (0 : E n) r)).toReal /
     2 ^ Module.finrank ℝ (E n) by positivity)
   refine le_csInf ⟨_, b, hb, rfl⟩ ?_
   rintro _ ⟨a, ha, rfl⟩
-  have hle : volume (Metric.ball (0 : E n) r) ≤
+  have hle : volume (ball (0 : E n) r) ≤
       volume (ZSpan.fundamentalDomain a) * 2 ^ Module.finrank ℝ (E n) := by
     by_contra! h
-    let _ : Countable (Submodule.span ℤ (Set.range a)).toAddSubgroup :=
-      inferInstanceAs (Countable (Submodule.span ℤ (Set.range a)))
+    let _ : Countable (Submodule.span ℤ (range a)).toAddSubgroup :=
+      inferInstanceAs (Countable (Submodule.span ℤ (range a)))
     obtain ⟨x, hx, hxb⟩ := exists_ne_zero_mem_lattice_of_measure_mul_two_pow_lt_measure
       (ZSpan.isAddFundamentalDomain' a volume)
-      (fun y hy => by simpa [Metric.mem_ball] using hy) (convex_ball _ _) h
+      (fun y hy => by simpa [mem_ball] using hy) (convex_ball _ _) h
     exact hx (Subtype.ext (ha x x.property (hsub hxb)))
   rw [fundamental_volume] at hle
   apply (div_le_iff₀ (by positivity)).mpr
@@ -126,14 +129,14 @@ private theorem improve_cover (hK : IsConvexBodyAroundOrigin K) (hc : IsCompact 
   have ht := (tendsto_measure_cthickening_of_isCompact (μ := volume) hc).eventually
     (gt_mem_nhds hv)
   obtain ⟨r, hr, hvol⟩ := (Filter.Eventually.and
-    (self_mem_nhdsWithin : ∀ᶠ r : ℝ in nhdsWithin 0 (Set.Ioi 0), 0 < r)
+    (self_mem_nhdsWithin : ∀ᶠ r : ℝ in nhdsWithin 0 (Ioi 0), 0 < r)
     (ht.filter_mono nhdsWithin_le_nhds)).exists
-  refine ⟨Metric.cthickening r L, ⟨hc.cthickening, ?_, ?_⟩, better hK hc.cthickening ?_ hvol⟩
+  refine ⟨cthickening r L, ⟨hc.cthickening, ?_, ?_⟩, better hK hc.cthickening ?_ hvol⟩
   · rw [← hc.add_closedBall_zero hr.le]
     exact hl.add (convex_closedBall _ _)
-  · exact Metric.thickening_subset_interior_cthickening r L (Metric.self_subset_thickening hr L h0)
+  · exact thickening_subset_interior_cthickening r L (self_subset_thickening hr L h0)
   · intro x hx
-    exact (h x hx).imp (fun h => Metric.self_subset_cthickening L h) (fun h => Metric.self_subset_cthickening L h)
+    exact (h x hx).imp (fun h => self_subset_cthickening L h) (fun h => self_subset_cthickening L h)
 
 -- Continuity of the gauge on the punctured plane gives a chord bisected by zero.
 private theorem chord {S : Set (E 2)} (hS : IsConvexBodyAroundOrigin S) :
@@ -169,43 +172,26 @@ private def slice (S : Set Plane) (y : ℝ) := (fun x => (x,y)) ⁻¹' S
 
 private theorem interval_slice {S : Set Plane} (hs : IsCompact S) (hc : Convex ℝ S)
     {y : ℝ} (hn : (slice S y).Nonempty) :
-    ∃ l r : ℝ, l ≤ r ∧ slice S y = Set.Icc l r := by
-  have hk : IsCompact (slice S y) := by
-    have he : slice S y = Prod.fst '' (S ∩ {p | p.2 = y}) := by
-      ext x
-      exact ⟨fun h => ⟨(x,y), ⟨h, rfl⟩, rfl⟩, by
-        rintro ⟨⟨a,b⟩, ⟨hab, hb⟩, ha⟩
-        change b = y at hb
-        change a = x at ha
-        subst a b
-        exact hab⟩
-    rw [he]
-    exact (hs.inter_right (isClosed_eq continuous_snd continuous_const)).image continuous_fst
+    ∃ l r : ℝ, l ≤ r ∧ slice S y = Icc l r := by
+  have hk : IsCompact (slice S y) := Topology.IsClosedEmbedding.isCompact_preimage
+    ⟨isEmbedding_prodMkLeft y, (isClosedMap_prodMk_right y).isClosed_range⟩ hs
   have hconv : Convex ℝ (slice S y) := by
-    intro x hx z hz a b ha hb hab
-    have hm := hc (show (x,y) ∈ S from hx) (show (z,y) ∈ S from hz) ha hb hab
-    change (a * x + b * z, a * y + b * y) ∈ S at hm
-    rwa [← add_mul, hab, one_mul] at hm
+    apply convex_iff_segment_subset.mpr
+    intro x hx z hz
+    change segment ℝ x z ⊆ (fun t => (t,y)) ⁻¹' S
+    rw [← image_subset_iff, Prod.image_mk_segment_left]
+    exact hc.segment_subset hx hz
   exact ⟨_, _, csInf_le_csSup hn hk.bddBelow hk.bddAbove,
     eq_Icc_of_connected_compact ⟨hn, Real.convex_iff_isPreconnected.mp hconv⟩ hk⟩
 
-private theorem slice_bound {A B C D : Set ℝ}
-    (ha : ∃ l r, l ≤ r ∧ A = Set.Icc l r) (hb : ∃ l r, l ≤ r ∧ B = Set.Icc l r)
-    (hc : ∃ l r, l ≤ r ∧ C = Set.Icc l r) (hd : ∃ l r, l ≤ r ∧ D = Set.Icc l r)
-    (hs : A + B ⊆ C + D) :
-    volume A + volume B ≤ volume C + volume D := by
-  obtain ⟨a,b,hab,rfl⟩ := ha
-  obtain ⟨c,d,hcd,rfl⟩ := hb
-  obtain ⟨e,f,hef,rfl⟩ := hc
-  obtain ⟨g,h,hgh,rfl⟩ := hd
-  obtain ⟨x, ⟨hx, _⟩, y, ⟨hy, _⟩, hxy⟩ := hs
-    (Set.add_mem_add (Set.left_mem_Icc.mpr hab) (Set.left_mem_Icc.mpr hcd))
-  obtain ⟨z, ⟨_, hz⟩, w, ⟨_, hw⟩, hzw⟩ := hs
-    (Set.add_mem_add (Set.right_mem_Icc.mpr hab) (Set.right_mem_Icc.mpr hcd))
-  simp only [Real.volume_Icc]
-  rw [← ENNReal.ofReal_add (by linarith) (by linarith),
-    ← ENNReal.ofReal_add (by linarith) (by linarith)]
-  exact ENNReal.ofReal_le_ofReal (by linarith)
+-- The length of a sum of nonempty compact intervals is additive.
+private theorem slice_add {A B : Set Plane} {y : ℝ} (ha : IsCompact A) (hb : IsCompact B)
+    (ca : Convex ℝ A) (cb : Convex ℝ B) (a : (slice A y).Nonempty) (b : (slice B y).Nonempty) :
+    volume (slice A y) + volume (slice B y) = volume (slice A y + slice B y) := by
+  obtain ⟨l,r,h,e⟩ := interval_slice ha ca a
+  obtain ⟨u,v,k,f⟩ := interval_slice hb cb b
+  rw [e, f, Icc_add_Icc h k, Real.volume_Icc, Real.volume_Icc, Real.volume_Icc,
+    ← ENNReal.ofReal_add (sub_nonneg.mpr h) (sub_nonneg.mpr k), add_sub_add_comm]
 
 private theorem area_slices {A B C D : Set Plane}
     (ha : IsCompact A) (hb : IsCompact B) (hc : IsCompact C) (hd : IsCompact D)
@@ -223,22 +209,19 @@ private theorem area_slices {A B C D : Set Plane}
   change volume (slice A y) + volume (slice B y) ≤ volume (slice C y) + volume (slice D y)
   by_cases he : (slice A y).Nonempty
   · have he' := (hs y).mp he
-    obtain ⟨x, hx, z, hz, _⟩ := h y (Set.add_mem_add he.choose_spec he'.choose_spec)
-    exact slice_bound (interval_slice ha ca he) (interval_slice hb cb he')
-      (interval_slice hc cc ⟨x,hx⟩) (interval_slice hd cd ⟨z,hz⟩) (h y)
-  · simp [Set.not_nonempty_iff_eq_empty.mp he, Set.not_nonempty_iff_eq_empty.mp (mt (hs y).mpr he)]
+    obtain ⟨x, hx, z, hz, _⟩ := h y (add_mem_add he.choose_spec he'.choose_spec)
+    rw [slice_add ha hb ca cb he he', slice_add hc hd cc cd ⟨x,hx⟩ ⟨z,hz⟩]
+    exact measure_mono (h y)
+  · simp [not_nonempty_iff_eq_empty.mp he, not_nonempty_iff_eq_empty.mp (mt (hs y).mpr he)]
 
 private theorem compact_join {A B : Set Plane} (ha : IsCompact A) (hb : IsCompact B) :
     IsCompact (convexJoin ℝ A B) := by
   let f : Plane × Plane × ℝ → Plane := fun p => (1-p.2.2) • p.1 + p.2.2 • p.2.1
-  have he : convexJoin ℝ A B = f '' (A ×ˢ B ×ˢ Set.Icc (0 : ℝ) 1) := by
+  have he : convexJoin ℝ A B = f '' (A ×ˢ B ×ˢ Icc (0 : ℝ) 1) := by
     ext p
-    rw [mem_convexJoin]
-    constructor
-    · rintro ⟨x,hx,y,hy,a,b,ha',hb',hab,rfl⟩
-      exact ⟨(x,y,b), ⟨hx,hy,hb',by linarith⟩, by simp [f, show 1 - b = a by linarith]⟩
-    · rintro ⟨⟨x,y,t⟩, ⟨hx,hy,ht⟩, rfl⟩
-      exact ⟨x,hx,y,hy,1-t,t,sub_nonneg.mpr ht.2,ht.1,by ring,rfl⟩
+    simp only [mem_convexJoin, segment_eq_image]
+    exact ⟨by rintro ⟨x,hx,y,hy,t,ht,rfl⟩; exact ⟨(x,y,t),⟨hx,hy,ht⟩,rfl⟩,
+      by rintro ⟨⟨x,y,t⟩,⟨hx,hy,ht⟩,rfl⟩; exact ⟨x,hx,y,hy,t,ht,rfl⟩⟩
   rw [he]
   exact (ha.prod (hb.prod isCompact_Icc)).image (by unfold f; fun_prop)
 
@@ -260,13 +243,13 @@ private theorem tent_slice {y x : ℝ} (h : (x,y) ∈ tent) :
 -- Swapping the two second summands gives the inclusion of interval sums.
 private theorem slice_inclusion {A B D : Set Plane} (ca : Convex ℝ A) (cd : Convex ℝ D)
     (ht : tent ⊆ A) (ht' : tent ⊆ D) (hb : B ⊆ D)
-    (haY : ∀ p ∈ A, p.2 ∈ Set.Icc (0 : ℝ) 1) (hbY : ∀ p ∈ B, p.2 ∈ Set.Icc (0 : ℝ) 1)
+    (haY : ∀ p ∈ A, p.2 ∈ Icc (0 : ℝ) 1) (hbY : ∀ p ∈ B, p.2 ∈ Icc (0 : ℝ) 1)
     (y : ℝ) : slice (convexJoin ℝ A B) y + slice tent y ⊆ slice A y + slice D y := by
   rintro _ ⟨x,hx,z,hz,rfl⟩
   obtain ⟨u, hu, huz⟩ := tent_slice hz
   obtain ⟨p,hp,q,hq,a,b,h1,h2,h3,he⟩ :=
     mem_convexJoin.mp (show (x,y) ∈ convexJoin ℝ A B from hx)
-  have ht0 (t : ℝ) (h : t ∈ Set.Icc (0 : ℝ) 1) : ((1-t)*u,t) ∈ tent :=
+  have ht0 (t : ℝ) (h : t ∈ Icc (0 : ℝ) 1) : ((1-t)*u,t) ∈ tent :=
     ⟨h.1, by
       change |(1-t)*u| ≤ 1-t
       rw [abs_mul, abs_of_nonneg (sub_nonneg.mpr h.2)]
@@ -281,65 +264,6 @@ private theorem slice_inclusion {A B D : Set Plane} (ca : Convex ℝ A) (cd : Co
     change (a*((1-p.2)*u)+b*q.1, a*p.2+b*q.2) ∈ D at H
     rwa [hy'] at H
   · linear_combination hx' + huz + u * h3 - u * hy'
-
-private theorem tent_compact : IsCompact tent := by
-  have hc : IsClosed tent := (isClosed_le continuous_const continuous_snd).inter
-    (isClosed_le continuous_fst.abs (continuous_const.sub continuous_snd))
-  refine (isCompact_Icc (a := ((-1,0) : Plane)) (b := (1,1))).of_isClosed_subset hc ?_
-  rintro ⟨x,y⟩ ⟨hy,hx⟩
-  change 0 ≤ y at hy
-  change |x| ≤ 1-y at hx
-  obtain ⟨h1,h2⟩ := abs_le.mp hx
-  exact ⟨⟨by change -1 ≤ x; linarith, hy⟩, ⟨by change x ≤ 1; linarith,
-    by change y ≤ 1; linarith [abs_nonneg x]⟩⟩
-
-private theorem tent_convex : Convex ℝ tent := by
-  rintro ⟨x,y⟩ ⟨hy,hx⟩ ⟨u,v⟩ ⟨hv,hu⟩ a b ha hb hab
-  change 0 ≤ y at hy
-  change 0 ≤ v at hv
-  change |x| ≤ 1-y at hx
-  change |u| ≤ 1-v at hu
-  change 0 ≤ a*y+b*v ∧ |a*x+b*u| ≤ 1-(a*y+b*v)
-  refine ⟨by positivity, (abs_add_le _ _).trans ?_⟩
-  rw [abs_mul, abs_mul, abs_of_nonneg ha, abs_of_nonneg hb]
-  linarith [mul_le_mul_of_nonneg_left hx ha, mul_le_mul_of_nonneg_left hu hb]
-
-private theorem tent_subset {S : Set Plane} (hs : Convex ℝ S)
-    (hp : ((0,1) : Plane) ∈ S) (hb : ∀ x : ℝ, |x| ≤ 1 → (x,0) ∈ S) : tent ⊆ S := by
-  rintro ⟨x,y⟩ h
-  obtain ⟨u,hu,he⟩ := tent_slice h
-  have hy : 0 ≤ y := h.1
-  have hy' : 0 ≤ 1-y := (abs_nonneg x).trans h.2
-  have hm := hs (hb u hu) hp hy' hy (by ring)
-  simpa [Prod.smul_mk, he] using hm
-
-private theorem fold_area {A B : Set Plane} (ha : IsCompact A) (hb : IsCompact B)
-    (ca : Convex ℝ A) (cb : Convex ℝ B)
-    (ht : tent ⊆ A) (hbase : ∀ x : ℝ, |x| ≤ 1 → (x,0) ∈ B)
-    (haY : ∀ p ∈ A, p.2 ∈ Set.Icc (0 : ℝ) 1) (hbY : ∀ p ∈ B, p.2 ∈ Set.Icc (0 : ℝ) 1) :
-    volume (convexJoin ℝ A B) + volume tent ≤
-      volume A + volume (convexJoin ℝ {(0,1)} B) := by
-  have hnb : B.Nonempty := ⟨_,hbase 0 (by simp)⟩
-  have hd : Convex ℝ (convexJoin ℝ {((0,1) : Plane)} B) := (convex_singleton _).convexJoin cb
-  have hs : B ⊆ convexJoin ℝ {((0,1) : Plane)} B :=
-    subset_convexJoin_right (Set.singleton_nonempty _)
-  have htd := tent_subset hd (subset_convexJoin_left hnb rfl) (fun x hx => hs (hbase x hx))
-  refine area_slices (compact_join ha hb) tent_compact ha (compact_join isCompact_singleton hb)
-    (ca.convexJoin cb) tent_convex ca hd ?_ (slice_inclusion ca hd ht htd hs haY hbY)
-  intro y
-  constructor
-  · rintro ⟨x,hx⟩
-    obtain ⟨p,hp,q,hq,a,b,h1,h2,h3,he⟩ :=
-      mem_convexJoin.mp (show (x,y) ∈ convexJoin ℝ A B from hx)
-    have hy : a*p.2+b*q.2 = y := congrArg Prod.snd he
-    obtain ⟨hp0,hp1⟩ := haY p hp
-    obtain ⟨hq0,hq1⟩ := hbY q hq
-    refine ⟨0, ?_⟩
-    change 0 ≤ y ∧ |(0:ℝ)| ≤ 1-y
-    rw [abs_zero, ← hy]
-    exact ⟨by positivity, by nlinarith⟩
-  · rintro ⟨x,hx⟩
-    exact ⟨x, subset_convexJoin_left hnb (ht hx)⟩
 
 private def wedge (p u v : Plane) : ℝ :=
   (u.1-p.1)*(v.2-p.2) - (v.1-p.1)*(u.2-p.2)
@@ -384,11 +308,66 @@ private theorem tent_eq : tent = tri (0,1) (-1,0) (1,0) := by
     ext <;> simp <;> ring
   · rintro ⟨a,b,ha,hb,hab,he⟩
     rw [he]
-    simp only [tent, Set.mem_ofPred_eq, Prod.fst_add, Prod.snd_add, Prod.smul_fst,
+    simp only [tent, mem_ofPred_eq, Prod.fst_add, Prod.snd_add, Prod.smul_fst,
       Prod.smul_snd, Prod.fst_sub, Prod.snd_sub, smul_eq_mul, abs_le]
     constructor
     · linarith
     · constructor <;> linarith
+
+private theorem tri_subset {p u v : Plane} {S : Set Plane} (cs : Convex ℝ S)
+    (hp : p ∈ S) (hu : u ∈ S) (hv : v ∈ S) : tri p u v ⊆ S := by
+  rintro _ ⟨a,b,ha,hb,hab,rfl⟩
+  rcases (add_nonneg ha hb).eq_or_lt with h | h
+  · simpa [show a = 0 by linarith, show b = 0 by linarith] using hp
+  have e := cs hu hv (div_nonneg ha h.le) (div_nonneg hb h.le)
+    (by rw [← add_div, div_self h.ne'])
+  have e' := cs hp e (sub_nonneg.mpr hab) h.le (sub_add_cancel _ _)
+  rw [smul_add, smul_smul, smul_smul, mul_div_cancel₀ _ h.ne', mul_div_cancel₀ _ h.ne'] at e'
+  convert e' using 1
+  module
+
+private theorem tri_convex (p u v : Plane) : Convex ℝ (tri p u v) := by
+  rintro _ ⟨a,b,ha,hb,hab,rfl⟩ _ ⟨c,d,hc,hd,hcd,rfl⟩ s t hs ht hst
+  refine ⟨s*a+t*c,s*b+t*d,by positivity,by positivity, by nlinarith, ?_⟩
+  calc
+    _ = (s+t) • p + (s*a+t*c) • (u-p) + (s*b+t*d) • (v-p) := by module
+    _ = _ := by rw [hst, one_smul]
+
+private theorem tent_subset {S : Set Plane} (hs : Convex ℝ S)
+    (hp : ((0,1) : Plane) ∈ S) (hb : ∀ x : ℝ, |x| ≤ 1 → (x,0) ∈ S) : tent ⊆ S := by
+  rw [tent_eq]
+  exact tri_subset hs hp (hb _ (by norm_num)) (hb _ (by norm_num))
+
+private theorem fold_area {A B : Set Plane} (ha : IsCompact A) (hb : IsCompact B)
+    (ca : Convex ℝ A) (cb : Convex ℝ B)
+    (ht : tent ⊆ A) (hbase : ∀ x : ℝ, |x| ≤ 1 → (x,0) ∈ B)
+    (haY : ∀ p ∈ A, p.2 ∈ Icc (0 : ℝ) 1) (hbY : ∀ p ∈ B, p.2 ∈ Icc (0 : ℝ) 1) :
+    volume (convexJoin ℝ A B) + volume tent ≤
+      volume A + volume (convexJoin ℝ {(0,1)} B) := by
+  have hnb : B.Nonempty := ⟨_,hbase 0 (by simp)⟩
+  have hd : Convex ℝ (convexJoin ℝ {((0,1) : Plane)} B) := (convex_singleton _).convexJoin cb
+  have hs : B ⊆ convexJoin ℝ {((0,1) : Plane)} B :=
+    subset_convexJoin_right (singleton_nonempty _)
+  have htd := tent_subset hd (subset_convexJoin_left hnb rfl) (fun x hx => hs (hbase x hx))
+  have closed : IsClosed tent := (isClosed_le continuous_const continuous_snd).inter
+    (isClosed_le continuous_fst.abs (continuous_const.sub continuous_snd))
+  have ct : Convex ℝ tent := by rw [tent_eq]; exact tri_convex _ _ _
+  refine area_slices (compact_join ha hb) (ha.of_isClosed_subset closed ht) ha (compact_join isCompact_singleton hb)
+    (ca.convexJoin cb) ct ca hd ?_ (slice_inclusion ca hd ht htd hs haY hbY)
+  intro y
+  constructor
+  · rintro ⟨x,hx⟩
+    obtain ⟨p,hp,q,hq,a,b,h1,h2,h3,he⟩ :=
+      mem_convexJoin.mp (show (x,y) ∈ convexJoin ℝ A B from hx)
+    have hy : a*p.2+b*q.2 = y := congrArg Prod.snd he
+    obtain ⟨hp0,hp1⟩ := haY p hp
+    obtain ⟨hq0,hq1⟩ := hbY q hq
+    refine ⟨0, ?_⟩
+    change 0 ≤ y ∧ |(0:ℝ)| ≤ 1-y
+    rw [abs_zero, ← hy]
+    exact ⟨by positivity, by nlinarith⟩
+  · rintro ⟨x,hx⟩
+    exact ⟨x, subset_convexJoin_left hnb (ht hx)⟩
 
 -- Normalize rays from p by a strictly separating functional. The minimum
 -- and maximum of the resulting slope on S give two supporting rays.
@@ -417,14 +396,11 @@ private theorem rays {S : Set Plane} {p o q : Plane} (hs : IsCompact S) (cs : Co
   · apply pos_of_mul_pos_left _ (hf o ho).le
     rw [← hi]
     exact sub_pos.mpr ((div_lt_div_iff₀ (hf u hu) (hf v hv)).mp hlt)
-  · intro z hz
-    constructor
-    · apply nonneg_of_mul_nonneg_left _ (hf o ho)
-      rw [← hi]
-      exact sub_nonneg.mpr ((div_le_div_iff₀ (hf u hu) (hf z hz)).mp (hmin hz))
-    · apply nonneg_of_mul_nonneg_left _ (hf o ho)
-      rw [← hi]
-      exact sub_nonneg.mpr ((div_le_div_iff₀ (hf z hz) (hf v hv)).mp (hmax hz))
+  · have le (x y) (hx : x ∈ S) (hy : y ∈ S) : g x ≤ g y ↔ 0 ≤ wedge p x y := by
+      unfold g
+      rw [div_le_div_iff₀ (hf x hx) (hf y hy), ← mul_nonneg_iff_of_pos_right (hf o ho),
+        ← hi, sub_nonneg]
+    exact fun z hz => ⟨(le u z hu hz).mp (hmin hz), (le z v hz hv).mp (hmax hz)⟩
 
 private theorem bary {p u v z : Plane} (h : 0 < wedge p u v)
     (h1 : 0 ≤ wedge p u z) (h2 : 0 ≤ wedge p z v) :
@@ -472,40 +448,18 @@ private theorem cone_cover {S : Set Plane} {p u v : Plane} (cs : Convex ℝ S)
     div_mul_cancel₀ _ hlt.ne', show c/(1-m)*m+(d-m)/(1-m) = d by
       field_simp; linear_combination m*hcd] at ht
 
-private theorem tri_subset {p u v : Plane} {S : Set Plane} (cs : Convex ℝ S)
-    (hp : p ∈ S) (hu : u ∈ S) (hv : v ∈ S) : tri p u v ⊆ S := by
-  rintro _ ⟨a,b,ha,hb,hab,rfl⟩
-  rcases (add_nonneg ha hb).eq_or_lt with h | h
-  · simpa [show a = 0 by linarith, show b = 0 by linarith] using hp
-  have e := cs hu hv (div_nonneg ha h.le) (div_nonneg hb h.le)
-    (by rw [← add_div, div_self h.ne'])
-  have e' := cs hp e (sub_nonneg.mpr hab) h.le (sub_add_cancel _ _)
-  rw [smul_add, smul_smul, smul_smul, mul_div_cancel₀ _ h.ne', mul_div_cancel₀ _ h.ne'] at e'
-  convert e' using 1
-  module
-
-private theorem tri_convex (p u v : Plane) : Convex ℝ (tri p u v) := by
-  rintro _ ⟨a,b,ha,hb,hab,rfl⟩ _ ⟨c,d,hc,hd,hcd,rfl⟩ s t hs ht hst
-  refine ⟨s*a+t*c,s*b+t*d,by positivity,by positivity, by nlinarith, ?_⟩
-  calc
-    _ = (s+t) • p + (s*a+t*c) • (u-p) + (s*b+t*d) • (v-p) := by module
-    _ = _ := by rw [hst, one_smul]
-
 private theorem param_volume : volume param ≠ 0 ∧ volume param ≠ ∞ := by
-  have hs : Set.Ioo (0:ℝ) (1/2) ×ˢ Set.Ioo (0:ℝ) (1/2) ⊆ param := by
-    rintro ⟨x,y⟩ ⟨⟨hx,hx'⟩,hy,hy'⟩
-    change x < 1/2 at hx'
-    change y < 1/2 at hy'
-    exact ⟨hx.le,hy.le,by change x+y ≤ 1; linarith⟩
-  have ht : param ⊆ Set.Icc ((0,0) : Plane) (1,1) := by
-    rintro ⟨x,y⟩ ⟨hx,hy,hxy⟩
-    change 0 ≤ x at hx
-    change 0 ≤ y at hy
-    change x+y ≤ 1 at hxy
-    exact ⟨⟨hx,hy⟩, ⟨by change x ≤ 1; linarith,by change y ≤ 1; linarith⟩⟩
-  exact ⟨ne_of_gt (lt_of_lt_of_le ((isOpen_Ioo.prod isOpen_Ioo).measure_pos volume
-    ⟨(1/4,1/4),by norm_num⟩) (measure_mono hs)),
-    (measure_mono ht).trans_lt isCompact_Icc.measure_lt_top |>.ne⟩
+  have hs : Ioo (0:ℝ) (1/2) ×ˢ Ioo (0:ℝ) (1/2) ⊆ param := by
+    rintro ⟨x,y⟩
+    simp [param]
+    grind
+  have ht : param ⊆ Icc (0:ℝ) 1 ×ˢ Icc (0:ℝ) 1 := by
+    rintro ⟨x,y⟩
+    simp [param]
+    grind
+  exact ⟨(pos_mono hs ((isOpen_Ioo.prod isOpen_Ioo).measure_pos volume ⟨(1/4,1/4),by norm_num⟩)).ne',
+    ((measure_mono ht).trans_lt (isCompact_Icc.prod isCompact_Icc).measure_lt_top).ne⟩
+
 
 -- The area added by adjoining p is at most the area of the triangle
 -- spanned by p and the two contact points u, v. Equality forces S to lie
@@ -521,7 +475,7 @@ private theorem fan {S : Set Plane} {p o q : Plane} (hs : IsCompact S) (cs : Con
     have he : convexJoin ℝ {p} S ⊆ S := by
       intro x hx
       obtain ⟨a,ha,b,hb,hx'⟩ := mem_convexJoin.mp hx
-      exact cs.segment_subset (Set.singleton_subset_iff.mpr hp ha) hb hx'
+      exact cs.segment_subset (singleton_subset_iff.mpr hp ha) hb hx'
     have hl := hlarge.trans (measure_mono he)
     have ht : ENNReal.ofReal m * volume param ≤ 0 :=
       (ENNReal.add_le_add_iff_left hs.measure_lt_top.ne).mp (by simpa using hl)
@@ -544,7 +498,7 @@ private theorem fan {S : Set Plane} {p o q : Plane} (hs : IsCompact S) (cs : Con
       ring
     nlinarith
   have hsub : tri z u v ⊆ S ∩ tri p u v := by
-    refine Set.subset_inter (tri_subset cs hz hu hv) (tri_subset (tri_convex _ _ _)
+    refine subset_inter (tri_subset cs hz hu hv) (tri_subset (tri_convex _ _ _)
       ⟨a,b,ha,hb,hs',hab⟩ ?_ ?_)
     · exact ⟨1,0,by norm_num,by norm_num,by norm_num,by module⟩
     · exact ⟨0,1,by norm_num,by norm_num,by norm_num,by module⟩
@@ -565,8 +519,8 @@ private structure Caps (A B : Set Plane) : Prop where
   ba : ∀ x : ℝ, |x| ≤ 1 → (x,0) ∈ A
   bb : ∀ x : ℝ, |x| ≤ 1 → (x,0) ∈ B
   peak : ((0,1) : Plane) ∈ A
-  ya : ∀ p ∈ A, p.2 ∈ Set.Icc (0 : ℝ) 1
-  yb : ∀ p ∈ B, p.2 ∈ Set.Icc (0 : ℝ) 1
+  ya : ∀ p ∈ A, p.2 ∈ Icc (0 : ℝ) 1
+  yb : ∀ p ∈ B, p.2 ∈ Icc (0 : ℝ) 1
   cross : ∀ a ∈ A, ∀ b ∈ B, |a.1*b.2-b.1*a.2| ≤ a.2+b.2
   large : volume A + volume B ≤ volume (convexJoin ℝ A B)
 
@@ -574,7 +528,7 @@ private theorem Caps.wide {A B : Set Plane} (h : Caps A B) (z : Plane) (hz : z �
     |z.1| ≤ 1 + z.2 := by simpa using h.cross _ h.peak z hz
 
 private theorem low_edge {u v : Plane}
-    (hu : u.2 ∈ Set.Icc (0 : ℝ) 1) (hv : v.2 ∈ Set.Icc (0 : ℝ) 1)
+    (hu : u.2 ∈ Icc (0 : ℝ) 1) (hv : v.2 ∈ Icc (0 : ℝ) 1)
     (hx : |u.1| ≤ 1 + u.2) (hy : |v.1| ≤ 1 + v.2)
     (hw : 2 ≤ wedge (0,1) u v)
     (hf : wedge (0,1) u v = 2 → wedge u v (-1,0) ≤ 0 ∧ wedge u v (1,0) ≤ 0) :
@@ -622,30 +576,24 @@ private theorem one_triangle {A B : Set Plane} (h : Caps A B)
   obtain ⟨z,hz,hz'⟩ := hpos
   specialize hf he'
   rcases hc with ⟨rfl,hv'⟩ | ⟨rfl,hu'⟩
-  · have g (w) (hw : w ∈ B) := hf w hw
-    simp only [wedge, hv'] at g
-    refine ⟨1,v.2,Or.inl rfl,?_,?_,?_,?_⟩
-    · have hv0 : 0 ≤ v.2 := (Caps.yb ‹Caps A B› _ hv).1
-      by_contra! hneg
-      have he0 : v.2 = 0 := le_antisymm hneg hv0
-      specialize g z hz
-      rw [he0] at g
+  · refine ⟨1,v.2,Or.inl rfl,?_,(h.yb _ hv).2,by rwa [one_mul, ← hv', Prod.mk.eta],?_⟩
+    · by_contra! hn
+      specialize hf z hz
+      simp only [wedge,hv',le_antisymm hn (h.yb _ hv).1] at hf
       linarith
-    · exact (Caps.yb ‹Caps A B› _ hv).2
-    · rwa [one_mul, ← hv', Prod.mk.eta]
     · intro w hw
-      linarith [g w hw]
-  · have g (w) (hw : w ∈ B) := hf w hw
-    simp only [wedge,hu'] at g
-    refine ⟨-1,u.2,Or.inr rfl,?_,(h.yb _ hu).2,?_,?_⟩
-    · by_contra! hneg
-      have he0 := le_antisymm hneg (h.yb _ hu).1
-      specialize g z hz
-      rw [he0] at g
+      specialize hf w hw
+      simp only [wedge,hv'] at hf
       linarith
-    · rwa [neg_one_mul, ← hu', Prod.mk.eta]
+  · refine ⟨-1,u.2,Or.inr rfl,?_,(h.yb _ hu).2,by rwa [neg_one_mul, ← hu', Prod.mk.eta],?_⟩
+    · by_contra! hn
+      specialize hf z hz
+      simp only [wedge,hu',le_antisymm hn (h.yb _ hu).1] at hf
+      linarith
     · intro w hw
-      linarith [g w hw]
+      specialize hf w hw
+      simp only [wedge,hu'] at hf
+      linarith
 
 private theorem high_edge {t : ℝ} (ht : 0 < t) (ht1 : t ≤ 1) {u w : Plane}
     (hu1 : u.2 ≤ 1) (hu : u.2 - 1 ≤ u.1) (hw : 0 ≤ w.2) (hw0 : w.2 = 0 → w.1 ≤ 1)
@@ -693,7 +641,7 @@ private theorem upper_gain {A B : Set Plane} (h : Caps A B) {s t : ℝ}
     rwa [tri_volume, show wedge (s*(1+t),t) (-1,0) (1,0) = 2*t by simp [wedge]; ring,
       abs_of_pos (by positivity : 0 < 2*t)] at he
   have hc : Convex ℝ (convexJoin ℝ {v} A) := (convex_singleton _).convexJoin h.ca
-  have ha : A ⊆ convexJoin ℝ {v} A := subset_convexJoin_right (Set.singleton_nonempty _)
+  have ha : A ⊆ convexJoin ℝ {v} A := subset_convexJoin_right (singleton_nonempty _)
   have hv' : v ∈ convexJoin ℝ {v} A := subset_convexJoin_left ⟨_,h.peak⟩ rfl
   refine ((add_le_add_right hvol (volume A)).trans h.large).trans
     (measure_mono (convexJoin_subset ha ?_ hc))
@@ -744,13 +692,9 @@ private theorem upper_triangle {A B : Set Plane} (h : Caps A B) {s t : ℝ}
           have h2 := hh _ hb
           simp only [wedge] at h1 h2 hm ⊢
           linarith [h1.1,h1.2,h2.1,h2.2]
-      have hu' : u = ((0,1) : Plane) := by
-        simp only [Prod.mk.injEq,neg_eq_zero] at hx
-        exact Prod.ext hx.1.1 hx.1.2
-      have hw' : w = ((-1,0) : Plane) := by
-        simp only [Prod.mk.injEq] at hx
-        exact Prod.ext (neg_eq_iff_eq_neg.mp hx.2.1) hx.2.2
-      subst u w
+      simp only [Prod.mk.injEq,neg_eq_zero] at hx
+      rw [show u = ((0,1) : Plane) from Prod.ext hx.1.1 hx.1.2,
+        show w = ((-1,0) : Plane) from Prod.ext (neg_eq_iff_eq_neg.mp hx.2.1) hx.2.2] at hf
       specialize hf (by simp [wedge]; ring)
       intro z hz
       specialize hf z hz
@@ -800,8 +744,7 @@ private theorem cap_compact {S : Set Plane} (hs : IsCompact S) : IsCompact (topC
 
 private theorem cap_convex {S : Set Plane} (hs : Convex ℝ S) : Convex ℝ (topCap S) := by
   refine hs.inter ?_
-  intro x hx y hy a b ha hb _
-  exact add_nonneg (mul_nonneg ha hx) (mul_nonneg hb hy)
+  exact convex_halfSpace_ge (LinearMap.snd ℝ ℝ ℝ).isLinear 0
 
 private theorem cap_area {S : Set Plane} (hs : IsCompact S) :
     volume (topCap S) + volume (topCap (-S)) = volume S := by
@@ -810,16 +753,10 @@ private theorem cap_area {S : Set Plane} (hs : IsCompact S) :
     simp [topCap]
   have he' : topCap S ∪ (S ∩ {z | z.2 ≤ 0}) = S := by
     ext z
-    simp only [topCap, Set.mem_union, Set.mem_inter_iff, Set.mem_ofPred_eq]
-    rcases le_total z.2 0 with h | h <;> tauto
+    simp only [topCap, mem_union, mem_inter_iff, mem_ofPred_eq, ← and_or_left, le_total, and_true]
   have hn : volume (topCap S ∩ (S ∩ {z | z.2 ≤ 0})) = 0 := by
-    let F := LinearMap.snd ℝ ℝ ℝ
-    refine measure_mono_null ?_ (Measure.addHaar_submodule volume (LinearMap.ker F) ?_)
-    · rintro z ⟨⟨_,hz⟩,_,hz'⟩
-      exact le_antisymm hz' hz
-    · intro h
-      have h1 : ((0,1) : Plane) ∈ LinearMap.ker F := by rw [h]; trivial
-      exact one_ne_zero (show (1 : ℝ) = 0 from h1)
+    refine measure_mono_null (t := (univ : Set ℝ) ×ˢ {(0 : ℝ)}) ?_ (by simp [Measure.volume_eq_prod])
+    exact fun _ hz => ⟨trivial, le_antisymm hz.2.2 hz.1.2⟩
   rw [he, Measure.measure_neg, ← measure_union_add_inter' (cap_compact hs).measurableSet, he', hn, add_zero]
 
 private theorem cut_smaller {S : Set Plane} (hs : IsCompact S) (cs : Convex ℝ S)
@@ -829,7 +766,7 @@ private theorem cut_smaller {S : Set Plane} (hs : IsCompact S) (cs : Convex ℝ 
   obtain ⟨r,hr,hball⟩ := Metric.mem_nhds_iff.mp (isOpen_interior.mem_nhds hi)
   have hm : ((0,-(r/2)) : Plane) ∈ interior S := by
     apply hball
-    rw [Metric.mem_ball, dist_zero_right, Prod.norm_def, max_lt_iff]
+    rw [mem_ball, dist_zero_right, Prod.norm_def, max_lt_iff]
     simp [abs_of_pos hr, Real.norm_eq_abs]
     linarith
   have hb : ((0,r/2) : Plane) ∈ topCap (-S) :=
@@ -855,10 +792,10 @@ private theorem cut_smaller {S : Set Plane} (hs : IsCompact S) (cs : Convex ℝ 
   · let U := interior S ∩ {z | z.2 < d*z.1}
     have ho : IsOpen U := isOpen_interior.inter (isOpen_lt continuous_snd (by fun_prop))
     have hp : 0 < volume U := ho.measure_pos _ ⟨_,hm,by change -(r/2) < d*0; linarith⟩
-    have hd : Disjoint L U := Set.disjoint_left.mpr fun z hz hu =>
+    have hd : Disjoint L U := disjoint_left.mpr fun z hz hu =>
       not_lt_of_ge (show d*z.1 ≤ z.2 from hz.2) hu.2
-    have he : L ∪ U ⊆ S := Set.union_subset Set.inter_subset_left
-      (Set.inter_subset_left.trans interior_subset)
+    have he : L ∪ U ⊆ S := union_subset inter_subset_left
+      (inter_subset_left.trans interior_subset)
     have ht := measure_mono (μ := volume) he
     rw [measure_union hd ho.measurableSet] at ht
     exact lt_of_lt_of_le (by simpa using (ENNReal.add_lt_add_iff_left hk.measure_lt_top.ne).mpr hp) ht
@@ -934,7 +871,7 @@ private theorem peak_exists {K : Set (E 2)} (h : IsConvexBodyAroundOrigin K)
   obtain ⟨r,hr,hrK⟩ := Metric.mem_nhds_iff.mp (mem_interior_iff_mem_nhds.mp h.2.2)
   obtain ⟨c,hc',hc''⟩ := exists_pos_mul_lt hr ‖z‖
   have hz : c • z ∈ K := hrK (by
-    rw [Metric.mem_ball, dist_zero_right, norm_smul, Real.norm_eq_abs,abs_of_pos hc',mul_comm]
+    rw [mem_ball, dist_zero_right, norm_smul, Real.norm_eq_abs,abs_of_pos hc',mul_comm]
     exact hc'')
   have hp' : 0 < U.1^2 + U.2^2 := by
     by_contra! h'
@@ -960,12 +897,8 @@ private theorem axis_mem {K : Set (E 2)} (h : IsConvexBodyAroundOrigin K)
 private theorem chart_volume (f : Plane ≃ₗ[ℝ] Plane) {L : Set Plane} (hl : IsCompact L) :
     volume ((f.trans coords.symm) '' L) = ENNReal.ofReal |f.toLinearMap.det| * volume L := by
   have he : (f.trans coords.symm) '' L = coords ⁻¹' (f.toLinearMap '' L) := by
-    ext x
-    constructor
-    · rintro ⟨z,hz,rfl⟩
-      exact ⟨z,hz,(coords.apply_symm_apply (f z)).symm⟩
-    · rintro ⟨z,hz,he⟩
-      exact ⟨z,hz,coords.symm_apply_eq.mpr he⟩
+    rw [← coords.image_symm_eq_preimage, image_image]
+    rfl
   rw [he, coords_preserving.measure_preimage
     (hl.image f.toLinearMap.continuous_of_finiteDimensional).measurableSet.nullMeasurableSet,
     Measure.addHaar_image_linearMap]
@@ -1009,7 +942,7 @@ private theorem smaller_plane {K : Set (E 2)} (h : IsConvexBodyAroundOrigin K) :
     rcases hcover x hz with hx | hx
     · exact Or.inl ⟨x,hx,rfl⟩
     · exact Or.inr ⟨-x,hx,map_neg g x⟩
-  · have he : g '' S = K := Set.image_preimage_eq K g.surjective
+  · have he : g '' S = K := image_preimage_eq K g.surjective
     have hh : volume (g '' L) < volume (g '' S) := by
       rw [chart_volume f hl, chart_volume f hs]
       exact (ENNReal.mul_lt_mul_iff_right (ENNReal.ofReal_pos.mpr (abs_pos.mpr hdet)).ne'
