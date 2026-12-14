@@ -1,26 +1,24 @@
 import OMAReductions.R_mse_5038841_R1
 
--- Step mse-5038841.R1.H1: hypothesis H1 of reduction mse-5038841.R1
--- Credit: @shanyao114
-
-private def hits : ℕ → ℕ → Bool
-  | 0, n => n == 1
-  | k + 1, n => n == 1 || hits k (match n % 2 with | 0 => n / 2 | _ => 3 * n + 1)
+-- SPDX-License-Identifier: Apache-2.0
+-- Credit: @science-prince
+-- Fixing 1 pads a finished walk by reflexivity, never by an illegal move.
+-- The residue window chooses between the two legal options at odd multiples
+-- of five. Its uniform 60-step budget is sharp (the start 711 needs 60).
+open Relation OMA.S_mse_5038841
 
 theorem OMA.solution : OMA.R_mse_5038841_R1.H1 := by
-  have hv : ∀ i : Fin 999, hits 178 (i.1 + 1) = true := by decide +kernel
-  have hr : ∀ k n, hits k n = true → Relation.ReflTransGen OMA.S_mse_5038841.Move n 1 := by
-    intro k
-    induction k with
-    | zero => intro n h; simp only [hits, beq_iff_eq] at h; subst h; exact .refl
-    | succ k ih =>
-      intro n h
-      simp only [hits, Bool.or_eq_true, beq_iff_eq] at h
-      rcases h with rfl | h
-      · exact .refl
-      · refine .head ?_ (ih _ h)
-        rcases Nat.mod_two_eq_zero_or_one n with e | e <;> simp only [e]
-        · exact Or.inl ⟨Nat.even_iff.2 e, rfl⟩
-        · exact Or.inr (Or.inr ⟨Nat.odd_iff.2 e, rfl⟩)
-  intro n h0 h1
-  exact Nat.sub_add_cancel h0 ▸ hr 178 _ (hv ⟨n - 1, by omega⟩)
+  let f (n : ℕ) :=
+    if n = 1 then n
+    else if n % 2 = 0 then n / 2
+    else if n % 5 = 0 ∧ (n - 5) % 51 < 28 then n / 5
+    else 3 * n + 1
+  have h : ∀ i n, ReflTransGen Move n (f^[i] n) := by
+    refine Nat.rec (fun _ ↦ .refl) fun _ ih n ↦ .trans ?_ (ih (f n))
+    dsimp [f]
+    split
+    · exact .refl
+    · exact .single (by grind [Move])
+  have e : ∀ n < 1000, 0 < n → f^[60] n = 1 := by decide +kernel
+  intro n p t
+  exact e n t p ▸ h 60 n
