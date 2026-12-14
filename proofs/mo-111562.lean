@@ -2,23 +2,20 @@ import OMAStatements.S_mo_111562
 
 open OMA.S_mo_111562
 
--- Retain the three-outcome probability model of the first proof. Its set
--- of attainable absolute errors is exactly the half-open interval below.
+-- Keep the established three-point family. Every upper bound for the
+-- absolute errors already bounds the entire parameter interval.
 theorem OMA.solution : type_of% @OMA.S_mo_111562.main := by
   constructor
-  · have image : (fun t : ℝ => ‖t - 0‖) '' {t ∈ Θ | |t - 0| ≤ 2} = Set.Ico 0 (1/4 : ℝ) := by
-      ext x
-      constructor
-      · rintro ⟨t, ⟨⟨hl, hu⟩, _⟩, rfl⟩
-        simpa only [sub_zero, Real.norm_eq_abs] using
-          (show |t| ∈ Set.Ico 0 (1/4 : ℝ) from ⟨abs_nonneg _, abs_lt.mpr ⟨hl, hu⟩⟩)
-      · rintro ⟨hx, hu⟩
-        refine ⟨x, ⟨⟨by linarith, hu⟩, ?_⟩, ?_⟩
-        · simp [abs_of_nonneg hx]
-          linarith
-        · simp [Real.norm_eq_abs, abs_of_nonneg hx]
-    rw [image, csSup_Ico (by norm_num)]
-  · rintro a ⟨hal, hau⟩
+  · simp only [sub_zero, Real.norm_eq_abs]
+    refine IsLUB.csSup_eq ⟨?_, ?_⟩ ⟨_, 0, by norm_num [Θ], rfl⟩
+    · rintro _ ⟨x, ⟨h, _⟩, rfl⟩
+      exact (abs_lt.mpr h).le
+    · intro b hb
+      refine (isLUB_Ioo (show -(1/4 : ℝ) < 1/4 by norm_num)).2 ?_
+      intro x hx
+      have h : |x| < 1/4 := abs_lt.mpr hx
+      exact (le_abs_self x).trans (hb ⟨x, ⟨hx, h.le.trans (by norm_num)⟩, rfl⟩)
+  · rintro a ⟨l, u⟩
     refine ⟨fun t => ![(a-t)/2, 1-a, (a+t)/2], ?_, ?_⟩
     · rintro θ ⟨hl, hu⟩
       refine ⟨?_, ?_⟩
