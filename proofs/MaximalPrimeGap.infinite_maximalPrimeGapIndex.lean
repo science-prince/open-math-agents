@@ -1,32 +1,37 @@
 import FormalConjectures.Wikipedia.MaximalPrimeGap
 
-/-! A factorial interval supplies a gap larger than every gap up to a given index.
-The first gap clearing that bound sets a new record. -/
+/-!
+# Infinitely many record prime gaps
+
+The factorial construction is classical and is also used in the supplied reference proof
+(Formal Conjectures / open-math-agents, Apache-2.0). The independent simplification here
+proves that the values of the record gaps are unbounded, dispensing with a maximum
+over an initial segment of indices.
+-/
 
 open MaximalPrimeGap Nat
 
 theorem OMA.solution : type_of% @MaximalPrimeGap.infinite_maximalPrimeGapIndex := by
-  refine Set.infinite_of_forall_exists_gt fun N => ?_
-  let M := (Finset.range (N + 1)).sup primeGap
-  have existsGap : ∃ n, M < primeGap n := by
-    let x := (M + 1)!
-    let c := count Nat.Prime (x + 2)
-    let p := nth Nat.Prime c
-    have hx : 0 < x := factorial_pos _
-    have hc : 0 < c := (by decide : 0 < count Nat.Prime 3).trans_le (count_monotone _ (by omega))
-    have hlo : nth Nat.Prime (c - 1) < x + 2 := nth_lt_of_lt_count (by omega)
-    have hhi : x + 2 ≤ p := le_nth_count infinite_setOfPred_prime _
-    have hgap : x + M + 1 < p := by
-      by_contra! h
-      let d := p - x
-      have hd : d ∣ p := by
-        rw [show p = x + d by omega]
-        exact (dvd_factorial (by omega) (by omega)).add dvd_rfl
-      rcases (prime_nth_prime c).eq_one_or_self_of_dvd d hd with e | e <;> omega
-    use c - 1
-    rw [primeGap, show c - 1 + 1 = c by omega]
-    omega
-  have gap := Nat.find_spec existsGap
-  refine ⟨_, fun m hm => (not_lt.mp (Nat.find_min existsGap hm)).trans_lt gap, ?_⟩
-  by_contra! h
-  exact gap.not_ge (Finset.le_sup (Finset.mem_range.mpr (by omega)))
+  apply Set.Infinite.of_image (f := primeGap)
+  refine Set.infinite_of_forall_exists_gt fun M => ?_
+  have hex : ∃ n, M < primeGap n := by
+    set F := (M + 1)!
+    have hF : 0 < F := factorial_pos _
+    set c := count Nat.Prime (F + 2)
+    have hc : 0 < c := by
+      apply (lt_nth_iff_count_lt infinite_setOfPred_prime).2
+      rw [nth_prime_zero_eq_two]
+      omega
+    have hl : nth Nat.Prime (c - 1) < F + 2 := nth_lt_of_lt_count (by omega)
+    have hu : F + 2 ≤ nth Nat.Prime c := le_nth_count infinite_setOfPred_prime _
+    refine ⟨c - 1, ?_⟩
+    by_contra! h
+    rw [primeGap, show c - 1 + 1 = c by omega] at h
+    set d := nth Nat.Prime c - F
+    have hd : d ∣ nth Nat.Prime c := by
+      rw [show nth Nat.Prime c = F + d by omega]
+      exact (dvd_factorial (by omega) (by omega)).add dvd_rfl
+    rcases (prime_nth_prime c).eq_one_or_self_of_dvd d hd with h1 | h2 <;> omega
+  exact ⟨primeGap (Nat.find hex),
+    ⟨Nat.find hex, fun m hm => (not_lt.1 (Nat.find_min hex hm)).trans_lt (Nat.find_spec hex), rfl⟩,
+    Nat.find_spec hex⟩
