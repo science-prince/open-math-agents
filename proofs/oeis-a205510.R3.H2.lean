@@ -15,7 +15,8 @@ private lemma digits_two_pow_sum (k : ℕ) : (Nat.digits 2 (2 ^ k)).sum = 1 := b
   induction k with
   | zero => decide
   | succ k ih =>
-    rw [pow_succ', Nat.digits_def' (by omega) (by positivity)]
+    have hpos : 0 < 2 * 2 ^ k := Nat.mul_pos (by decide) (Nat.two_pow_pos k)
+    rw [pow_succ', Nat.digits_def' (by omega) hpos]
     have hmod : (2 * 2 ^ k) % 2 = 0 := by omega
     have hdiv : (2 * 2 ^ k) / 2 = 2 ^ k := by omega
     rw [hmod, hdiv, List.sum_cons, Nat.zero_add, ih]
@@ -30,9 +31,14 @@ private lemma xor_add_two_pow (p k : ℕ) (hbit : (p / 2 ^ k) % 2 = 0) :
     intro i
     cases i with
     | zero =>
-      simp only [Nat.testBit_zero]
       have h1 : (p + 1) % 2 = 1 := by omega
-      simp [hmod, h1]
+      have hp0 : p.testBit 0 = false := by
+        simp only [Nat.testBit_zero, hmod]
+        decide
+      have hp1 : (p + 1).testBit 0 = true := by
+        simp only [Nat.testBit_zero, h1, decide_true]
+      rw [Nat.testBit_xor, hp0, hp1]
+      rfl
     | succ i =>
       rw [Nat.testBit_xor, Nat.testBit_succ, Nat.testBit_succ, Nat.testBit_succ]
       have hdiv : (p + 1) / 2 = p / 2 := by omega
@@ -46,9 +52,11 @@ private lemma xor_add_two_pow (p k : ℕ) (hbit : (p / 2 ^ k) % 2 = 0) :
     intro i
     cases i with
     | zero =>
-      simp only [Nat.testBit_zero]
       have hpar : (p + 2 ^ (k + 1)) % 2 = p % 2 := by rw [pow_succ']; omega
-      simp [hpar]
+      rw [Nat.testBit_xor, Nat.testBit_zero p,
+        Nat.testBit_zero (p + 2 ^ (k + 1)), hpar, Bool.xor_self,
+        Nat.testBit_two_pow]
+      simp
     | succ i =>
       rw [Nat.testBit_xor, Nat.testBit_succ, Nat.testBit_succ]
       have hdiv_add : (p + 2 ^ (k + 1)) / 2 = p / 2 + 2 ^ k := by
