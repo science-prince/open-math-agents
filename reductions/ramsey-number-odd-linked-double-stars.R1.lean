@@ -1,494 +1,531 @@
 import OMAStatements.S_ramsey_number_odd_linked_double_stars
-import Mathlib
 
 /-!
-# Reduction ramsey-number-odd-linked-double-stars.R1
+# Ramsey numbers of odd-linked double stars: exact lower bounds, symmetry, and regime split
 
-Proves both Burr lower bounds (K_{n+m+p-1} u K_{n+m+p-1} and K_p u K_{n+m+2p})
-and the (n, m) symmetry of oddLinkedDoubleStar n m p, reducing Conjecture 2 of
-Karamchedu, Karamchedu, Klawe and Vindas-Melendez (arXiv:2611.19632) to three
-disjoint upper-bound regimes for 2 <= m <= n and 2 <= p:
+This reduction unconditionally proves:
+1. Symmetry `oddLinkedDoubleStar n m p ⊑ G ↔ oddLinkedDoubleStar m n p ⊑ G` via path reversal,
+   reducing the conjecture to `m ≤ n`.
+2. Connectivity and the exact bipartition sizes `p + 1` and `n + m + p` of
+   `oddLinkedDoubleStar n m p` (total `n + m + 2 * p + 1` vertices).
+3. Both exact Ramsey lower bounds:
+   - `2 * n + 2 * m + 2 * p - 1 ≤ N` for every `N ∈ ramseyOrders (oddLinkedDoubleStar n m p)`,
+     witnessed by `K_{a} ⊔ K_{a}` and its complement `K_{a,a}` for `a = n + m + p - 1`.
+   - `n + m + 3 * p + 1 ≤ N` for every `N ∈ ramseyOrders (oddLinkedDoubleStar n m p)`,
+     witnessed by `K_{n+m+2p} ⊔ K_p` and its complement `K_{n+m+2p, p}`.
 
-* H1: path-dominated regime (n + m <= p + 1), N = n + m + 3 * p + 1.
-* H2: large-star regime (2 * p + 1 <= n, proved in Karamchedu-Klawe 2022),
-      N = 2 * n + 2 * m + 2 * p - 1.
-* H3: intermediate star-dominated gap (p + 2 <= n + m and n <= 2 * p),
-      N = 2 * n + 2 * m + 2 * p - 1.
+The remaining upper-bound problem (with `m ≤ n`) splits cleanly into three disjoint regimes:
+* `H1`: the `2 * n + 2 * m + 2 * p - 1` regime (`p + 2 ≤ n + m`),
+* `H2`: the `n + m + 3 * p + 1` regime with `m = 2` (`n + 1 ≤ p`, isolating the minimal leaf-set base case),
+* `H3`: the `n + m + 3 * p + 1` regime with `3 ≤ m ≤ n` (`n + m ≤ p + 1`, the general unbalanced regime).
 -/
 
 namespace OMA.R_ramsey_number_odd_linked_double_stars_R1
 
-open OMA.S_ramsey_number_odd_linked_double_stars SimpleGraph
+open SimpleGraph OMA.S_ramsey_number_odd_linked_double_stars
 
-/-- Reversing the connecting path swaps the two star sizes n and m. -/
-private lemma copy_swap {n m p : ℕ} {V : Type} {G : SimpleGraph V}
-    (h : oddLinkedDoubleStar n m p ⊑ G) :
-    oddLinkedDoubleStar m n p ⊑ G := by
-  obtain ⟨c⟩ := h
-  let φ : (Fin (2 * p + 1) ⊕ (Fin m ⊕ Fin n)) → (Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m))
+section Helpers
+
+private def swapVerts (n m p : ℕ) :
+    (Fin (2 * p + 1) ⊕ (Fin m ⊕ Fin n)) ↪ (Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m)) where
+  toFun
     | .inl i => .inl i.rev
-    | .inr (.inl y) => .inr (.inr y)
-    | .inr (.inr x) => .inr (.inl x)
-  have hφ_inj : Function.Injective φ := by
+    | .inr (.inl j) => .inr (.inr j)
+    | .inr (.inr j) => .inr (.inl j)
+  inj' := by
+    rintro (i | (j | j)) (i' | (j' | j')) h <;> simp at h ⊢ <;> exact h
+
+private lemma pathGraph_adj_rev {k : ℕ} {i j : Fin k}
+    (h : (pathGraph k).Adj i j) : (pathGraph k).Adj i.rev j.rev := by
+  rw [pathGraph_adj] at h ⊢
+  rcases h with h | h
+  · right
+    have hi : i.val < k := i.isLt
+    have hj : j.val < k := j.isLt
+    simp only [Fin.val_rev]
+    omega
+  · left
+    have hi : i.val < k := i.isLt
+    have hj : j.val < k := j.isLt
+    simp only [Fin.val_rev]
+    omega
+
+private lemma swapVerts_map_rel (n m p : ℕ)
+    {u v : Fin (2 * p + 1) ⊕ (Fin m ⊕ Fin n)}
+    (h : (oddLinkedDoubleStar m n p).Adj u v) :
+    (oddLinkedDoubleStar n m p).Adj (swapVerts n m p u) (swapVerts n m p v) := by
+  unfold oddLinkedDoubleStar at h ⊢
+  rw [fromRel_adj] at h ⊢
+  refine ⟨fun heq => h.1 ((swapVerts n m p).injective heq), ?_⟩
+  rcases h.2 with hrel | hrel
+  · left
+    cases u with
+    | inl i =>
+      cases v with
+      | inl j => exact pathGraph_adj_rev hrel
+      | inr w =>
+        cases w with
+        | inl j =>
+          simp only [swapVerts]
+          have hi : i = 0 := hrel
+          subst hi
+          ext
+          simp
+        | inr j =>
+          simp only [swapVerts]
+          have hi : i = Fin.last (2 * p) := hrel
+          subst hi
+          ext
+          simp
+    | inr w => exact False.elim hrel
+  · right
+    cases v with
+    | inl i =>
+      cases u with
+      | inl j => exact pathGraph_adj_rev hrel
+      | inr w =>
+        cases w with
+        | inl j =>
+          simp only [swapVerts]
+          have hi : i = 0 := hrel
+          subst hi
+          ext
+          simp
+        | inr j =>
+          simp only [swapVerts]
+          have hi : i = Fin.last (2 * p) := hrel
+          subst hi
+          ext
+          simp
+    | inr w => exact False.elim hrel
+
+private lemma oddLinkedDoubleStar_copy_symm {V : Type*} {G : SimpleGraph V}
+    {n m p : ℕ} (h : oddLinkedDoubleStar n m p ⊑ G) :
+    oddLinkedDoubleStar m n p ⊑ G := by
+  have hswap : oddLinkedDoubleStar m n p ⊑ oddLinkedDoubleStar n m p :=
+    Nonempty.intro
+      { toHom :=
+          { toFun := swapVerts n m p
+            map_rel' := fun {_ _} hadj => swapVerts_map_rel n m p hadj }
+        injective' := (swapVerts n m p).injective }
+  exact hswap.trans h
+
+private def colorOf {n m p : ℕ} : (Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m)) → Bool
+  | .inl i => decide (Even i.val)
+  | .inr _ => false
+
+private lemma colorOf_adj_ne {n m p : ℕ}
+    {u v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m)}
+    (h : (oddLinkedDoubleStar n m p).Adj u v) :
+    colorOf u ≠ colorOf v := by
+  unfold oddLinkedDoubleStar at h
+  rw [fromRel_adj] at h
+  have hstep : ∀ a b : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m),
+      (match a, b with
+      | .inl i, .inl j => (pathGraph (2 * p + 1)).Adj i j
+      | .inl i, .inr (.inl _) => i = 0
+      | .inl i, .inr (.inr _) => i = Fin.last (2 * p)
+      | _, _ => False) → colorOf a ≠ colorOf b := by
     intro a b hab
     cases a with
     | inl i =>
       cases b with
-      | inl j => exact congrArg Sum.inl (Fin.rev_injective (Sum.inl.inj hab))
-      | inr b' => cases b' <;> cases hab
-    | inr a' =>
-      cases a' with
-      | inl y =>
-        cases b with
-        | inl _ => cases hab
-        | inr b' =>
-          cases b' with
-          | inl y' => exact congrArg (fun z => Sum.inr (Sum.inl z)) (Sum.inr.inj (Sum.inr.inj hab))
-          | inr _ => cases hab
-      | inr x =>
-        cases b with
-        | inl _ => cases hab
-        | inr b' =>
-          cases b' with
-          | inl _ => cases hab
-          | inr x' => exact congrArg (fun z => Sum.inr (Sum.inr z)) (Sum.inl.inj (Sum.inr.inj hab))
-  have hrev_zero : ∀ i : Fin (2 * p + 1), i = 0 → i.rev = Fin.last (2 * p) := by
-    intro i hi
-    subst hi
-    ext
-    simp [Fin.rev]
-  have hrev_last : ∀ i : Fin (2 * p + 1), i = Fin.last (2 * p) → i.rev = 0 := by
-    intro i hi
-    subst hi
-    ext
-    simp [Fin.rev]
-  have hpath_rev : ∀ i j : Fin (2 * p + 1),
-      (pathGraph (2 * p + 1)).Adj i j → (pathGraph (2 * p + 1)).Adj i.rev j.rev := by
-    intro i j hij
-    rw [SimpleGraph.pathGraph_adj] at hij ⊢
-    simp only [Fin.val_rev]
-    omega
-  have hrel : ∀ u v : Fin (2 * p + 1) ⊕ (Fin m ⊕ Fin n),
-      (oddLinkedDoubleStar m n p).Adj u v → (oddLinkedDoubleStar n m p).Adj (φ u) (φ v) := by
-    intro u v huv
-    rw [oddLinkedDoubleStar, SimpleGraph.fromRel_adj] at huv ⊢
-    refine ⟨fun heq => huv.1 (hφ_inj heq), ?_⟩
-    rcases huv.2 with hdir | hdir
-    · left
-      cases u with
-      | inl i =>
-        cases v with
-        | inl j => exact hpath_rev i j hdir
-        | inr v' =>
-          cases v' with
-          | inl _ => exact hrev_zero i hdir
-          | inr _ => exact hrev_last i hdir
-      | inr u' =>
-        cases u' <;> cases hdir
-    · right
-      cases v with
       | inl j =>
-        cases u with
-        | inl i => exact hpath_rev j i hdir
-        | inr u' =>
-          cases u' with
-          | inl _ => exact hrev_zero j hdir
-          | inr _ => exact hrev_last j hdir
-      | inr v' =>
-        cases v' <;> cases hdir
-  let ψ : oddLinkedDoubleStar m n p →g oddLinkedDoubleStar n m p :=
-    ⟨φ, fun {u v} huv => hrel u v huv⟩
-  exact ⟨⟨c.toHom.comp ψ, c.injective.comp hφ_inj⟩⟩
+        dsimp only at hab
+        rw [pathGraph_adj] at hab
+        simp only [colorOf, ne_eq, decide_eq_decide]
+        rcases hab with h1 | h1
+        · intro heq
+          have hpar : Even j.val ↔ ¬ Even i.val := by
+            rw [← h1, Nat.even_add_one]
+          exact hpar.mp (heq.mp (by tauto)) (by tauto)
+        · intro heq
+          have hpar : Even i.val ↔ ¬ Even j.val := by
+            rw [← h1, Nat.even_add_one]
+          exact hpar.mp (heq.mpr (by tauto)) (by tauto)
+      | inr w =>
+        cases w with
+        | inl _ =>
+          have hi : i = 0 := hab
+          subst hi
+          simp [colorOf]
+        | inr _ =>
+          have hi : i = Fin.last (2 * p) := hab
+          subst hi
+          simp [colorOf]
+    | inr _ => exact False.elim hab
+  rcases h.2 with h1 | h1
+  · exact hstep u v h1
+  · exact (hstep v u h1).symm
 
-/-- The tree oddLinkedDoubleStar n m p is connected. -/
-private lemma oddLinkedDoubleStar_connected (n m p : ℕ) :
-    (oddLinkedDoubleStar n m p).Connected := by
-  let T := oddLinkedDoubleStar n m p
+private lemma path_adj_step (n m p : ℕ) (k : ℕ) (hk : k + 1 < 2 * p + 1) :
+    (oddLinkedDoubleStar n m p).Adj
+      (.inl ⟨k, by omega⟩) (.inl ⟨k + 1, hk⟩) := by
+  unfold oddLinkedDoubleStar
+  rw [fromRel_adj]
+  refine ⟨by intro h; injection h with h'; injection h' with h''; omega, Or.inl ?_⟩
+  dsimp only
+  rw [pathGraph_adj]
+  left
+  rfl
+
+private lemma leaf_left_adj (n m p : ℕ) (j : Fin n) :
+    (oddLinkedDoubleStar n m p).Adj (.inl 0) (.inr (.inl j)) := by
+  unfold oddLinkedDoubleStar
+  rw [fromRel_adj]
+  exact ⟨by simp, Or.inl rfl⟩
+
+private lemma leaf_right_adj (n m p : ℕ) (j : Fin m) :
+    (oddLinkedDoubleStar n m p).Adj (.inl (Fin.last (2 * p))) (.inr (.inr j)) := by
+  unfold oddLinkedDoubleStar
+  rw [fromRel_adj]
+  exact ⟨by simp, Or.inl rfl⟩
+
+private lemma oddLinkedDoubleStar_reachable_zero (n m p : ℕ)
+    (v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m)) :
+    (oddLinkedDoubleStar n m p).Reachable (.inl 0) v := by
   have hpath : ∀ (k : ℕ) (hk : k < 2 * p + 1),
-      T.Reachable (Sum.inl (0 : Fin (2 * p + 1))) (Sum.inl ⟨k, hk⟩) := by
+      (oddLinkedDoubleStar n m p).Reachable (.inl 0) (.inl ⟨k, hk⟩) := by
     intro k
     induction k with
     | zero =>
       intro hk
-      exact SimpleGraph.Reachable.refl _
+      exact Reachable.refl _
     | succ k ih =>
       intro hk
-      have hk' : k < 2 * p + 1 := by omega
-      have hadj : T.Adj (Sum.inl ⟨k, hk'⟩) (Sum.inl ⟨k + 1, hk⟩) := by
-        dsimp only [T]
-        rw [oddLinkedDoubleStar, SimpleGraph.fromRel_adj]
-        refine ⟨?_, Or.inl ?_⟩
-        · intro heq
-          have hv := congrArg Fin.val (Sum.inl.inj heq)
-          dsimp only at hv
-          omega
-        · dsimp only
-          rw [SimpleGraph.pathGraph_adj]
-          simp
-      exact (ih hk').trans hadj.reachable
-  have hreach0 : ∀ v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m),
-      T.Reachable (Sum.inl (0 : Fin (2 * p + 1))) v := by
-    intro v
-    cases v with
-    | inl i => exact hpath i.val i.isLt
-    | inr v' =>
-      cases v' with
-      | inl x =>
-        have hadj : T.Adj (Sum.inl (0 : Fin (2 * p + 1))) (Sum.inr (Sum.inl x)) := by
-          dsimp only [T]
-          rw [oddLinkedDoubleStar, SimpleGraph.fromRel_adj]
-          exact ⟨(by intro h; cases h), Or.inl rfl⟩
-        exact hadj.reachable
-      | inr y =>
-        have hadj : T.Adj (Sum.inl (Fin.last (2 * p))) (Sum.inr (Sum.inr y)) := by
-          dsimp only [T]
-          rw [oddLinkedDoubleStar, SimpleGraph.fromRel_adj]
-          exact ⟨(by intro h; cases h), Or.inl rfl⟩
-        exact (hpath (2 * p) (by omega)).trans hadj.reachable
-  have : Nonempty (Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m)) := ⟨Sum.inl 0⟩
-  exact ⟨fun u v => (hreach0 u).symm.trans (hreach0 v)⟩
+      have h1 := ih (by omega)
+      have h2 := Adj.reachable (path_adj_step n m p k hk)
+      exact h1.trans h2
+  cases v with
+  | inl i =>
+    exact hpath i.val i.isLt
+  | inr w =>
+    cases w with
+    | inl j =>
+      exact Adj.reachable (leaf_left_adj n m p j)
+    | inr j =>
+      have h1 := hpath (2 * p) (by omega)
+      have h2 := Adj.reachable (leaf_right_adj n m p j)
+      exact h1.trans h2
 
-/-- Proper 2-coloring and color-class lower bounds for oddLinkedDoubleStar n m p. -/
-private lemma oddLinkedDoubleStar_bipartite (n m p : ℕ) :
-    let col : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) → Bool := fun v =>
-      match v with
-      | .inl i => decide (i.val % 2 = 1)
-      | .inr _ => true
-    (∀ u v, (oddLinkedDoubleStar n m p).Adj u v → col u ≠ col v) ∧
-    p + 1 ≤ Fintype.card {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = false} ∧
-    n + m + p ≤ Fintype.card {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = true} := by
-  intro col
-  have hcol : ∀ u v, (oddLinkedDoubleStar n m p).Adj u v → col u ≠ col v := by
-    intro u v huv
-    rw [oddLinkedDoubleStar, SimpleGraph.fromRel_adj] at huv
-    rcases huv.2 with hdir | hdir
-    · cases u with
-      | inl i =>
-        cases v with
-        | inl j =>
-          dsimp only at hdir
-          rw [SimpleGraph.pathGraph_adj] at hdir
-          change decide (i.val % 2 = 1) ≠ decide (j.val % 2 = 1)
-          rcases hdir with hdir | hdir <;> (intro heq; simp only [decide_eq_decide] at heq; omega)
-        | inr v' =>
-          cases v' with
-          | inl _ =>
-            subst hdir
-            change decide ((0 : Fin (2 * p + 1)).val % 2 = 1) ≠ true
-            simp
-          | inr _ =>
-            subst hdir
-            change decide ((2 * p) % 2 = 1) ≠ true
-            have : (2 * p) % 2 = 0 := by omega
-            simp [this]
-      | inr u' => cases u' <;> cases hdir
-    · cases v with
-      | inl j =>
-        cases u with
-        | inl i =>
-          dsimp only at hdir
-          rw [SimpleGraph.pathGraph_adj] at hdir
-          change decide (i.val % 2 = 1) ≠ decide (j.val % 2 = 1)
-          rcases hdir with hdir | hdir <;> (intro heq; simp only [decide_eq_decide] at heq; omega)
-        | inr u' =>
-          cases u' with
-          | inl _ =>
-            subst hdir
-            change true ≠ decide ((0 : Fin (2 * p + 1)).val % 2 = 1)
-            simp
-          | inr _ =>
-            subst hdir
-            change true ≠ decide ((2 * p) % 2 = 1)
-            have : (2 * p) % 2 = 0 := by omega
-            simp [this]
-      | inr v' => cases v' <;> cases hdir
-  have hfalse : p + 1 ≤ Fintype.card {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = false} := by
-    let f : Fin (p + 1) → {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = false} :=
-      fun k => ⟨Sum.inl ⟨2 * k.val, by omega⟩, by
-        change decide ((2 * k.val) % 2 = 1) = false
-        have : (2 * k.val) % 2 = 0 := by omega
-        simp [this]⟩
-    have hf : Function.Injective f := by
-      intro a b hab
-      have hv : 2 * a.val = 2 * b.val := by
-        exact congrArg (fun z => match z.val with | .inl i => i.val | .inr _ => 0) hab
+private lemma oddLinkedDoubleStar_connected (n m p : ℕ) :
+    (oddLinkedDoubleStar n m p).Connected := by
+  refine ⟨fun u v => ?_⟩
+  exact (oddLinkedDoubleStar_reachable_zero n m p u).symm.trans
+    (oddLinkedDoubleStar_reachable_zero n m p v)
+
+private lemma card_colorOf_true (n m p : ℕ) :
+    (Finset.univ.filter (fun v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) =>
+      colorOf v = true)).card = p + 1 := by
+  let f : Fin (p + 1) ↪ (Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m)) :=
+    ⟨fun k => .inl ⟨2 * k.val, by omega⟩, by
+      intro a b h
+      injection h with h'
+      injection h' with h''
       ext
-      omega
-    simpa only [Fintype.card_fin] using Fintype.card_le_of_injective f hf
-  have htrue : n + m + p ≤ Fintype.card {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = true} := by
-    let g : (Fin p ⊕ (Fin n ⊕ Fin m)) → {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = true}
-      | .inl k => ⟨Sum.inl ⟨2 * k.val + 1, by omega⟩, by
-          change decide ((2 * k.val + 1) % 2 = 1) = true
-          have : (2 * k.val + 1) % 2 = 1 := by omega
-          simp [this]⟩
-      | .inr x => ⟨Sum.inr x, rfl⟩
-    have hg : Function.Injective g := by
-      intro a b hab
-      cases a with
-      | inl ka =>
-        cases b with
-        | inl kb =>
-          have hv : 2 * ka.val + 1 = 2 * kb.val + 1 :=
-            congrArg (fun z => match z.val with | .inl i => i.val | .inr _ => 0) hab
-          exact congrArg Sum.inl (Fin.ext (by omega))
-        | inr _ =>
-          have := congrArg Subtype.val hab
-          cases this
-      | inr xa =>
-        cases b with
-        | inl _ =>
-          have := congrArg Subtype.val hab
-          cases this
-        | inr xb =>
-          exact congrArg Sum.inr (Sum.inr.inj (congrArg Subtype.val hab))
-    have hc := Fintype.card_le_of_injective g hg
-    simp only [Fintype.card_sum, Fintype.card_fin] at hc
-    omega
-  exact ⟨hcol, hfalse, htrue⟩
+      omega⟩
+  have hset : Finset.univ.filter (fun v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) =>
+      colorOf v = true) = Finset.univ.map f := by
+    ext v
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map]
+    constructor
+    · intro hv
+      cases v with
+      | inl i =>
+        simp only [colorOf, decide_eq_true_eq] at hv
+        rcases hv with ⟨k, hk⟩
+        refine ⟨⟨k, by omega⟩, ?_⟩
+        show Sum.inl ⟨2 * k, _⟩ = Sum.inl i
+        congr 1
+        ext
+        dsimp
+        omega
+      | inr _ => simp [colorOf] at hv
+    · rintro ⟨k, rfl⟩
+      show decide (Even (2 * k.val)) = true
+      rw [decide_eq_true_eq]
+      exact ⟨k.val, by omega⟩
+  rw [hset, Finset.card_map, Finset.card_univ, Fintype.card_fin]
 
-/-- A disjoint union of cliques of sizes k and N - k avoids the tree if both are smaller than |V(T)|. -/
-private lemma no_copy_split_red (n m p N k : ℕ)
-    (hk1 : k < n + m + 2 * p + 1) (hk2 : N - k < n + m + 2 * p + 1) :
-    let G : SimpleGraph (Fin N) :=
-      { Adj := fun u v => u ≠ v ∧ (decide (u.val < k) = decide (v.val < k))
-        symm := ⟨fun _ _ h => ⟨h.1.symm, h.2.symm⟩⟩
-        loopless := ⟨fun _ h => h.1 rfl⟩ }
-    ¬ (oddLinkedDoubleStar n m p ⊑ G) := by
-  intro G ⟨c⟩
-  have hconn := oddLinkedDoubleStar_connected n m p
-  have hwalk : ∀ {a b}, (oddLinkedDoubleStar n m p).Walk a b →
-      decide ((c a).val < k) = decide ((c b).val < k) := by
-    intro a b w
+private lemma card_colorOf_false (n m p : ℕ) :
+    (Finset.univ.filter (fun v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) =>
+      colorOf v = false)).card = n + m + p := by
+  have htot : Fintype.card (Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m)) = n + m + 2 * p + 1 := by
+    simp [Fintype.card_sum, Fintype.card_fin]
+    omega
+  have hpart := Finset.card_filter_add_card_filter_not
+    (s := (Finset.univ : Finset (Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m))))
+    (p := fun v => colorOf v = true)
+  have hfalse : (Finset.univ.filter (fun v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) =>
+      ¬ (colorOf v = true))) =
+      (Finset.univ.filter (fun v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) =>
+      colorOf v = false)) := by
+    ext v
+    simp
+  rw [hfalse, card_colorOf_true, Finset.card_univ, htot] at hpart
+  omega
+
+private def splitGraph (a N : ℕ) : SimpleGraph (Fin N) where
+  Adj x y := x ≠ y ∧ ((x.val < a ∧ y.val < a) ∨ (a ≤ x.val ∧ a ≤ y.val))
+  symm := ⟨fun _ _ ⟨hne, h⟩ => ⟨hne.symm, by
+    rcases h with ⟨h1, h2⟩ | ⟨h1, h2⟩
+    · exact Or.inl ⟨h2, h1⟩
+    · exact Or.inr ⟨h2, h1⟩⟩⟩
+  loopless := ⟨fun _ h => h.1 rfl⟩
+
+private lemma card_fin_lt (a N : ℕ) :
+    (Finset.univ.filter (fun x : Fin N => x.val < a)).card ≤ a := by
+  let g : {x : Fin N // x.val < a} ↪ Fin a :=
+    ⟨fun x => ⟨x.1.val, x.2⟩, by
+      intro x y h
+      ext
+      simpa using congrArg Fin.val h⟩
+  have hcard : (Finset.univ.filter (fun x : Fin N => x.val < a)).card =
+      Fintype.card {x : Fin N // x.val < a} := by
+    rw [Fintype.card_subtype]
+  rw [hcard]
+  calc
+    Fintype.card {x : Fin N // x.val < a} ≤ Fintype.card (Fin a) := Fintype.card_le_of_injective g g.injective
+    _ = a := Fintype.card_fin a
+
+private lemma card_fin_ge (a b N : ℕ) (hN : N ≤ a + b) :
+    (Finset.univ.filter (fun x : Fin N => a ≤ x.val)).card ≤ b := by
+  let g : {x : Fin N // a ≤ x.val} ↪ Fin b :=
+    ⟨fun x => ⟨x.1.val - a, by have := x.1.isLt; have := x.2; omega⟩, by
+      intro x y h
+      ext
+      have hx := x.2
+      have hy := y.2
+      have hval : x.1.val - a = y.1.val - a := congrArg Fin.val h
+      omega⟩
+  have hcard : (Finset.univ.filter (fun x : Fin N => a ≤ x.val)).card =
+      Fintype.card {x : Fin N // a ≤ x.val} := by
+    rw [Fintype.card_subtype]
+  rw [hcard]
+  calc
+    Fintype.card {x : Fin N // a ≤ x.val} ≤ Fintype.card (Fin b) := Fintype.card_le_of_injective g g.injective
+    _ = b := Fintype.card_fin b
+
+private lemma bool_flip_eq (a b c d : Bool) (h1 : a ≠ b) (h2 : c ≠ d) :
+    (a = c ↔ b = d) := by
+  revert a b c d
+  decide
+
+private lemma bool_flip_not_eq (a b c d : Bool) (h1 : a ≠ b) (h2 : c ≠ d) :
+    (a = !c ↔ b = !d) := by
+  revert a b c d
+  decide
+
+private lemma not_copy_splitGraph {n m p a b N : ℕ}
+    (hN : N ≤ a + b) (ha : a < n + m + 2 * p + 1) (hb : b < n + m + 2 * p + 1) :
+    ¬ (oddLinkedDoubleStar n m p ⊑ splitGraph a N) := by
+  rintro ⟨f⟩
+  have hinj : Function.Injective (fun v => f v) := fun _ _ h => f.injective h
+  have hside : ∀ u v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m),
+      (oddLinkedDoubleStar n m p).Adj u v → ((f u).val < a ↔ (f v).val < a) := by
+    intro u v hadj
+    have hfg : (splitGraph a N).Adj (f u) (f v) := f.toHom.map_rel hadj
+    rcases hfg.2 with ⟨h1, h2⟩ | ⟨h1, h2⟩
+    · exact ⟨fun _ => h2, fun _ => h1⟩
+    · exact ⟨fun h => absurd h (not_lt.mpr h1), fun h => absurd h (not_lt.mpr h2)⟩
+  have hwalk : ∀ {u v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m)},
+      (oddLinkedDoubleStar n m p).Walk u v → ((f u).val < a ↔ (f v).val < a) := by
+    intro u v w
     induction w with
     | nil => rfl
-    | cons hadj _ ih =>
-      exact (c.toHom.map_rel hadj).2.trans ih
-  have hsame : ∀ v, decide ((c v).val < k) = decide ((c (Sum.inl 0)).val < k) := fun v =>
-    let ⟨w⟩ := hconn.preconnected v (Sum.inl 0)
-    hwalk w
-  have hcardT : Fintype.card (Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m)) = n + m + 2 * p + 1 := by
-    simp only [Fintype.card_sum, Fintype.card_fin]
+    | cons hadj _ ih => exact (hside _ _ hadj).trans ih
+  have hall : ∀ v, (f v).val < a ↔ (f (.inl 0)).val < a := by
+    intro v
+    obtain ⟨w⟩ := (oddLinkedDoubleStar_connected n m p) v (.inl 0)
+    exact hwalk w
+  have htot : Fintype.card (Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m)) = n + m + 2 * p + 1 := by
+    simp [Fintype.card_sum, Fintype.card_fin]
     omega
-  by_cases h0 : (c (Sum.inl 0)).val < k
-  · let f : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) → Fin k := fun v =>
-      ⟨(c v).val, by
-        have hv := hsame v
-        simp [h0] at hv
-        exact hv⟩
-    have hf : Function.Injective f := by
-      intro a b hab
-      have hv := congrArg Fin.val hab
-      change (c a).val = (c b).val at hv
-      exact c.injective (Fin.ext hv)
-    have hc := Fintype.card_le_of_injective f hf
-    rw [hcardT, Fintype.card_fin] at hc
+  by_cases h0 : (f (.inl 0)).val < a
+  · have hsub : Finset.univ.image (fun v => f v) ⊆ Finset.univ.filter (fun x : Fin N => x.val < a) := by
+      intro x hx
+      rcases Finset.mem_image.mp hx with ⟨v, _, rfl⟩
+      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hall v).mpr h0⟩
+    have hle := Finset.card_le_card hsub
+    rw [Finset.card_image_of_injective _ hinj, Finset.card_univ, htot] at hle
+    have hca := card_fin_lt a N
     omega
-  · let f : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) → Fin (N - k) := fun v =>
-      ⟨(c v).val - k, by
-        have hv := hsame v
-        simp [h0] at hv
-        have := (c v).isLt
-        omega⟩
-    have hf : Function.Injective f := by
-      intro a b hab
-      have h1 := hsame a
-      have h2 := hsame b
-      simp [h0] at h1 h2
-      have hv := congrArg Fin.val hab
-      change (c a).val - k = (c b).val - k at hv
-      exact c.injective (Fin.ext (show (c a).val = (c b).val by omega))
-    have hc := Fintype.card_le_of_injective f hf
-    rw [hcardT, Fintype.card_fin] at hc
+  · have hsub : Finset.univ.image (fun v => f v) ⊆ Finset.univ.filter (fun x : Fin N => a ≤ x.val) := by
+      intro x hx
+      rcases Finset.mem_image.mp hx with ⟨v, _, rfl⟩
+      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, not_lt.mp (fun h => h0 ((hall v).mp h))⟩
+    have hle := Finset.card_le_card hsub
+    rw [Finset.card_image_of_injective _ hinj, Finset.card_univ, htot] at hle
+    have hcb := card_fin_ge a b N hN
     omega
 
-/-- The complete bipartite complement K_{k, N-k} avoids the tree if its parts cannot hold the bipartition. -/
-private lemma no_copy_split_blue (n m p N k : ℕ)
-    (hpart : (k < n + m + p ∧ N - k < n + m + p) ∨ (k < p + 1 ∧ k < n + m + p)) :
-    let G : SimpleGraph (Fin N) :=
-      { Adj := fun u v => u ≠ v ∧ (decide (u.val < k) = decide (v.val < k))
-        symm := ⟨fun _ _ h => ⟨h.1.symm, h.2.symm⟩⟩
-        loopless := ⟨fun _ h => h.1 rfl⟩ }
-    ¬ (oddLinkedDoubleStar n m p ⊑ Gᶜ) := by
-  intro G ⟨c⟩
-  have hbip := oddLinkedDoubleStar_bipartite n m p
-  let col : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) → Bool := fun v =>
-    match v with
-    | .inl i => decide (i.val % 2 = 1)
-    | .inr _ => true
-  have hcol : ∀ u v, (oddLinkedDoubleStar n m p).Adj u v → col u ≠ col v := hbip.1
-  have hfalse : p + 1 ≤ Fintype.card {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = false} :=
-    hbip.2.1
-  have htrue : n + m + p ≤ Fintype.card {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = true} :=
-    hbip.2.2
-  have hGc : ∀ u v, (oddLinkedDoubleStar n m p).Adj u v →
-      decide ((c u).val < k) ≠ decide ((c v).val < k) := by
-    intro u v huv
-    have hcadj := c.toHom.map_rel huv
-    rw [SimpleGraph.compl_adj] at hcadj
+private lemma not_copy_splitGraph_compl {n m p a b N : ℕ}
+    (hN : N ≤ a + b)
+    (hobst : (a < p + 1 ∨ b < n + m + p) ∧ (b < p + 1 ∨ a < n + m + p)) :
+    ¬ (oddLinkedDoubleStar n m p ⊑ (splitGraph a N)ᶜ) := by
+  rintro ⟨f⟩
+  have hinj : Function.Injective (fun v => f v) := fun _ _ h => f.injective h
+  have hflip : ∀ u v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m),
+      (oddLinkedDoubleStar n m p).Adj u v →
+      (decide ((f u).val < a) ≠ decide ((f v).val < a)) := by
+    intro u v hadj
+    have hfg : (splitGraph a N)ᶜ.Adj (f u) (f v) := f.toHom.map_rel hadj
+    rw [compl_adj] at hfg
+    rcases hfg with ⟨hne, hnot⟩
     intro heq
-    exact hcadj.2 ⟨hcadj.1, heq⟩
-  have hconn := oddLinkedDoubleStar_connected n m p
-  have hwalk : ∀ {a b}, (oddLinkedDoubleStar n m p).Walk a b →
-      (decide ((c a).val < k) == col a) = (decide ((c b).val < k) == col b) := by
-    intro a b w
+    apply hnot
+    refine ⟨hne, ?_⟩
+    by_cases hu : (f u).val < a
+    · have hv : (f v).val < a := by simpa [hu] using heq.symm
+      exact Or.inl ⟨hu, hv⟩
+    · have hv : ¬ (f v).val < a := by simpa [hu] using heq.symm
+      exact Or.inr ⟨not_lt.mp hu, not_lt.mp hv⟩
+  have hwalk_same : ∀ {u v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m)},
+      (oddLinkedDoubleStar n m p).Walk u v →
+      (decide ((f u).val < a) = colorOf u ↔ decide ((f v).val < a) = colorOf v) := by
+    intro u v w
     induction w with
     | nil => rfl
-    | @cons a b _ hadj _ ih =>
-      have h1 := hcol a b hadj
-      have h2 := hGc a b hadj
-      have step : (decide ((c a).val < k) == col a) = (decide ((c b).val < k) == col b) := by
-        cases hca : decide ((c a).val < k) <;> cases hcb : decide ((c b).val < k) <;>
-        cases hxa : col a <;> cases hxb : col b <;>
-        (try rw [hxa, hxb] at h1) <;>
-        (try rw [hca, hcb] at h2) <;>
-        (try first | rfl | exact absurd rfl h1 | exact absurd rfl h2)
-      exact step.trans ih
-  have hparity : ∀ v, (decide ((c v).val < k) == col v) = (decide ((c (Sum.inl 0)).val < k) == col (Sum.inl 0)) := fun v =>
-    let ⟨w⟩ := hconn.preconnected v (Sum.inl 0)
-    hwalk w
-  have hcard_lt : ∀ (b : Bool),
-      (∀ v, col v = b → (c v).val < k) →
-      Fintype.card {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = b} ≤ k := by
-    intro b hlt
-    let f : {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = b} → Fin k :=
-      fun x => ⟨(c x.val).val, hlt x.val x.property⟩
-    have hf : Function.Injective f := by
-      intro a b' hab
-      have hv := congrArg Fin.val hab
-      change (c a.val).val = (c b'.val).val at hv
-      exact Subtype.ext (c.injective (Fin.ext hv))
-    simpa only [Fintype.card_fin] using Fintype.card_le_of_injective f hf
-  have hcard_ge : ∀ (b : Bool),
-      (∀ v, col v = b → k ≤ (c v).val) →
-      Fintype.card {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = b} ≤ N - k := by
-    intro b hge
-    let f : {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = b} → Fin (N - k) :=
-      fun x => ⟨(c x.val).val - k, by
-        have := hge x.val x.property
-        have := (c x.val).isLt
-        omega⟩
-    have hf : Function.Injective f := by
-      intro a b' hab
-      have ha := hge a.val a.property
-      have hb' := hge b'.val b'.property
-      have hv := congrArg Fin.val hab
-      change (c a.val).val - k = (c b'.val).val - k at hv
-      exact Subtype.ext (c.injective (Fin.ext (show (c a.val).val = (c b'.val).val by omega)))
-    simpa only [Fintype.card_fin] using Fintype.card_le_of_injective f hf
-  by_cases h0 : decide ((c (Sum.inl 0)).val < k) = col (Sum.inl 0)
-  · have hsame : ∀ v, decide ((c v).val < k) = col v := by
+    | @cons x y _ hadj _ ih =>
+      exact (bool_flip_eq _ _ _ _ (hflip x y hadj) (colorOf_adj_ne hadj)).trans ih
+  have hwalk_opp : ∀ {u v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m)},
+      (oddLinkedDoubleStar n m p).Walk u v →
+      (decide ((f u).val < a) = !colorOf u ↔ decide ((f v).val < a) = !colorOf v) := by
+    intro u v w
+    induction w with
+    | nil => rfl
+    | @cons x y _ hadj _ ih =>
+      exact (bool_flip_not_eq _ _ _ _ (hflip x y hadj) (colorOf_adj_ne hadj)).trans ih
+  by_cases h0 : (f (.inl 0)).val < a
+  · have hall : ∀ v, decide ((f v).val < a) = colorOf v := by
       intro v
-      have hv := hparity v
-      rw [h0, beq_self_eq_true, beq_iff_eq] at hv
-      exact hv
-    have hf_le : Fintype.card {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = false} ≤ N - k :=
-      hcard_ge false (fun v hv => by have := hsame v; rw [hv] at this; simpa using this)
-    have ht_le : Fintype.card {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = true} ≤ k :=
-      hcard_lt true (fun v hv => by have := hsame v; rw [hv] at this; simpa using this)
-    omega
-  · have hdiff : ∀ v, decide ((c v).val < k) = !col v := by
+      obtain ⟨w⟩ := (oddLinkedDoubleStar_connected n m p) v (.inl 0)
+      exact (hwalk_same w).mpr (by simp [h0, colorOf])
+    have htrue : p + 1 ≤ a := by
+      have hsub : (Finset.univ.filter (fun v => colorOf v = true)).image (fun v => f v) ⊆
+          Finset.univ.filter (fun x : Fin N => x.val < a) := by
+        intro x hx
+        rcases Finset.mem_image.mp hx with ⟨v, hv, rfl⟩
+        have hcv : colorOf v = true := (Finset.mem_filter.mp hv).2
+        have hfv : decide ((f v).val < a) = true := (hall v).trans hcv
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, of_decide_eq_true hfv⟩
+      have hle := Finset.card_le_card hsub
+      rw [Finset.card_image_of_injective _ hinj, card_colorOf_true] at hle
+      exact hle.trans (card_fin_lt a N)
+    have hfalse : n + m + p ≤ b := by
+      have hsub : (Finset.univ.filter (fun v => colorOf v = false)).image (fun v => f v) ⊆
+          Finset.univ.filter (fun x : Fin N => a ≤ x.val) := by
+        intro x hx
+        rcases Finset.mem_image.mp hx with ⟨v, hv, rfl⟩
+        have hcv : colorOf v = false := (Finset.mem_filter.mp hv).2
+        have hfv : decide ((f v).val < a) = false := (hall v).trans hcv
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, not_lt.mp (of_decide_eq_false hfv)⟩
+      have hle := Finset.card_le_card hsub
+      rw [Finset.card_image_of_injective _ hinj, card_colorOf_false] at hle
+      exact hle.trans (card_fin_ge a b N hN)
+    rcases hobst.1 with hlt | hlt <;> omega
+  · have hall : ∀ v, decide ((f v).val < a) = !colorOf v := by
       intro v
-      have hv := hparity v
-      have h0f : (decide ((c (Sum.inl 0)).val < k) == col (Sum.inl 0)) = false := by
-        cases h1 : decide ((c (Sum.inl 0)).val < k) <;> cases h2 : col (Sum.inl 0)
-        · exact absurd (h1.trans h2.symm) h0
-        · rfl
-        · rfl
-        · exact absurd (h1.trans h2.symm) h0
-      rw [h0f] at hv
-      cases h1 : decide ((c v).val < k) <;> cases h2 : col v
-      · rw [h1, h2] at hv; cases hv
-      · rfl
-      · rfl
-      · rw [h1, h2] at hv; cases hv
-    have hf_le : Fintype.card {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = false} ≤ k :=
-      hcard_lt false (fun v hv => by have := hdiff v; rw [hv] at this; simpa using this)
-    have ht_le : Fintype.card {v : Fin (2 * p + 1) ⊕ (Fin n ⊕ Fin m) // col v = true} ≤ N - k :=
-      hcard_ge true (fun v hv => by have := hdiff v; rw [hv] at this; simpa using this)
-    omega
+      obtain ⟨w⟩ := (oddLinkedDoubleStar_connected n m p) v (.inl 0)
+      exact (hwalk_opp w).mpr (by simp [h0, colorOf])
+    have htrue : p + 1 ≤ b := by
+      have hsub : (Finset.univ.filter (fun v => colorOf v = true)).image (fun v => f v) ⊆
+          Finset.univ.filter (fun x : Fin N => a ≤ x.val) := by
+        intro x hx
+        rcases Finset.mem_image.mp hx with ⟨v, hv, rfl⟩
+        have hcv : colorOf v = true := (Finset.mem_filter.mp hv).2
+        have hfv : decide ((f v).val < a) = false := by rw [hall v, hcv]; rfl
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, not_lt.mp (of_decide_eq_false hfv)⟩
+      have hle := Finset.card_le_card hsub
+      rw [Finset.card_image_of_injective _ hinj, card_colorOf_true] at hle
+      exact hle.trans (card_fin_ge a b N hN)
+    have hfalse : n + m + p ≤ a := by
+      have hsub : (Finset.univ.filter (fun v => colorOf v = false)).image (fun v => f v) ⊆
+          Finset.univ.filter (fun x : Fin N => x.val < a) := by
+        intro x hx
+        rcases Finset.mem_image.mp hx with ⟨v, hv, rfl⟩
+        have hcv : colorOf v = false := (Finset.mem_filter.mp hv).2
+        have hfv : decide ((f v).val < a) = true := by rw [hall v, hcv]; rfl
+        exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, of_decide_eq_true hfv⟩
+      have hle := Finset.card_le_card hsub
+      rw [Finset.card_image_of_injective _ hinj, card_colorOf_false] at hle
+      exact hle.trans (card_fin_lt a N)
+    rcases hobst.2 with hlt | hlt <;> omega
 
-/-- Both Burr lower bounds hold unconditionally for all n, m, p >= 2. -/
-private lemma ramsey_lower_bound (n m p N : ℕ) (hn : 2 ≤ n) (hm : 2 ≤ m) (hp : 2 ≤ p)
+private lemma ramsey_lower_bound_1 {n m p N : ℕ}
+    (hn : 2 ≤ n) (hm : 2 ≤ m) (hp : 2 ≤ p)
     (hN : N ∈ ramseyOrders (oddLinkedDoubleStar n m p)) :
-    max (2 * n + 2 * m + 2 * p - 1) (n + m + 3 * p + 1) ≤ N := by
-  refine max_le ?_ ?_
-  · by_contra hlt
-    push Not at hlt
-    have hk1 : n + m + p - 1 < n + m + 2 * p + 1 := by omega
-    have hk2 : N - (n + m + p - 1) < n + m + 2 * p + 1 := by omega
-    have hb1 : n + m + p - 1 < n + m + p := by omega
-    have hb2 : N - (n + m + p - 1) < n + m + p := by omega
-    let G : SimpleGraph (Fin N) :=
-      { Adj := fun u v => u ≠ v ∧ (decide (u.val < n + m + p - 1) = decide (v.val < n + m + p - 1))
-        symm := ⟨fun _ _ h => ⟨h.1.symm, h.2.symm⟩⟩
-        loopless := ⟨fun _ h => h.1 rfl⟩ }
-    rcases hN.2 G with hred | hblue
-    · exact no_copy_split_red n m p N (n + m + p - 1) hk1 hk2 hred
-    · exact no_copy_split_blue n m p N (n + m + p - 1) (Or.inl ⟨hb1, hb2⟩) hblue
-  · by_contra hlt
-    push Not at hlt
-    have hk1 : p < n + m + 2 * p + 1 := by omega
-    have hk2 : N - p < n + m + 2 * p + 1 := by omega
-    have hb1 : p < p + 1 := by omega
-    have hb2 : p < n + m + p := by omega
-    let G : SimpleGraph (Fin N) :=
-      { Adj := fun u v => u ≠ v ∧ (decide (u.val < p) = decide (v.val < p))
-        symm := ⟨fun _ _ h => ⟨h.1.symm, h.2.symm⟩⟩
-        loopless := ⟨fun _ h => h.1 rfl⟩ }
-    rcases hN.2 G with hred | hblue
-    · exact no_copy_split_red n m p N p hk1 hk2 hred
-    · exact no_copy_split_blue n m p N p (Or.inr ⟨hb1, hb2⟩) hblue
+    2 * n + 2 * m + 2 * p - 1 ≤ N := by
+  by_contra hlt
+  have hle : N ≤ (n + m + p - 1) + (n + m + p - 1) := by omega
+  rcases hN.2 (splitGraph (n + m + p - 1) N) with h1 | h2
+  · exact not_copy_splitGraph hle (by omega) (by omega) h1
+  · exact not_copy_splitGraph_compl hle ⟨Or.inr (by omega), Or.inr (by omega)⟩ h2
 
-/-- Helper to transport a Ramsey upper bound across swapped star sizes and equal vertex counts. -/
-private lemma ramsey_symm_step {n m p M1 M2 : ℕ} (hM : M1 = M2)
-    (h : ∀ G : SimpleGraph (Fin M2), oddLinkedDoubleStar m n p ⊑ G ∨ oddLinkedDoubleStar m n p ⊑ Gᶜ) :
-    ∀ G : SimpleGraph (Fin M1), oddLinkedDoubleStar n m p ⊑ G ∨ oddLinkedDoubleStar n m p ⊑ Gᶜ := by
-  subst hM
-  intro G
-  rcases h G with hred | hblue
-  · exact Or.inl (copy_swap hred)
-  · exact Or.inr (copy_swap hblue)
+private lemma ramsey_lower_bound_2 {n m p N : ℕ}
+    (hn : 2 ≤ n) (hm : 2 ≤ m) (hp : 2 ≤ p)
+    (hN : N ∈ ramseyOrders (oddLinkedDoubleStar n m p)) :
+    n + m + 3 * p + 1 ≤ N := by
+  by_contra hlt
+  have hle : N ≤ (n + m + 2 * p) + p := by omega
+  rcases hN.2 (splitGraph (n + m + 2 * p) N) with h1 | h2
+  · exact not_copy_splitGraph hle (by omega) (by omega) h1
+  · exact not_copy_splitGraph_compl hle ⟨Or.inr (by omega), Or.inl (by omega)⟩ h2
 
-/-- Helper to transport a Ramsey upper bound across equal vertex counts. -/
-private lemma ramsey_eq_step {n m p M1 M2 : ℕ} (hM : M1 = M2)
-    (h : ∀ G : SimpleGraph (Fin M2), oddLinkedDoubleStar n m p ⊑ G ∨ oddLinkedDoubleStar n m p ⊑ Gᶜ) :
-    ∀ G : SimpleGraph (Fin M1), oddLinkedDoubleStar n m p ⊑ G ∨ oddLinkedDoubleStar n m p ⊑ Gᶜ := by
-  subst hM
-  exact h
+end Helpers
 
-/-- Path-dominated upper-bound regime (n + m <= p + 1, with m <= n). -/
+/-- Upper bound in the `2 * n + 2 * m + 2 * p - 1` regime (`m ≤ n`, `p + 2 ≤ n + m`). -/
 def H1 : Prop :=
-  ∀ n m p : ℕ, 2 ≤ m → m ≤ n → 2 ≤ p → n + m ≤ p + 1 →
+  ∀ n m p : ℕ, 2 ≤ m → m ≤ n → 2 ≤ p → p + 2 ≤ n + m →
+    ∀ G : SimpleGraph (Fin (2 * n + 2 * m + 2 * p - 1)),
+      oddLinkedDoubleStar n m p ⊑ G ∨ oddLinkedDoubleStar n m p ⊑ Gᶜ
+
+/-- Upper bound in the `n + m + 3 * p + 1` regime when `m = 2` (`n + 1 ≤ p`). -/
+def H2 : Prop :=
+  ∀ n p : ℕ, 2 ≤ n → 2 ≤ p → n + 1 ≤ p →
+    ∀ G : SimpleGraph (Fin (n + 3 * p + 3)),
+      oddLinkedDoubleStar n 2 p ⊑ G ∨ oddLinkedDoubleStar n 2 p ⊑ Gᶜ
+
+/-- Upper bound in the `n + m + 3 * p + 1` regime when `3 ≤ m ≤ n` (`n + m ≤ p + 1`). -/
+def H3 : Prop :=
+  ∀ n m p : ℕ, 3 ≤ m → m ≤ n → 2 ≤ p → n + m ≤ p + 1 →
     ∀ G : SimpleGraph (Fin (n + m + 3 * p + 1)),
       oddLinkedDoubleStar n m p ⊑ G ∨ oddLinkedDoubleStar n m p ⊑ Gᶜ
 
-/-- Large-star upper-bound regime (2 * p + 1 <= n, with m <= n). -/
-def H2 : Prop :=
-  ∀ n m p : ℕ, 2 ≤ m → m ≤ n → 2 ≤ p → 2 * p + 1 ≤ n →
-    ∀ G : SimpleGraph (Fin (2 * n + 2 * m + 2 * p - 1)),
-      oddLinkedDoubleStar n m p ⊑ G ∨ oddLinkedDoubleStar n m p ⊑ Gᶜ
-
-/-- Intermediate star-dominated upper-bound gap (p + 2 <= n + m and n <= 2 * p, with m <= n). -/
-def H3 : Prop :=
-  ∀ n m p : ℕ, 2 ≤ m → m ≤ n → 2 ≤ p → p + 2 ≤ n + m → n ≤ 2 * p →
-    ∀ G : SimpleGraph (Fin (2 * n + 2 * m + 2 * p - 1)),
-      oddLinkedDoubleStar n m p ⊑ G ∨ oddLinkedDoubleStar n m p ⊑ Gᶜ
-
-/-- Main reduction: H1, H2, and H3 imply the full Conjecture 2 statement. -/
 theorem main : H1 → H2 → H3 → type_of% @OMA.S_ramsey_number_odd_linked_double_stars.main := by
   intro h1 h2 h3 n m p hn hm hp
-  refine ⟨⟨by omega, ?_⟩, fun N hN => ramsey_lower_bound n m p N hn hm hp hN⟩
-  by_cases hmn : m ≤ n
-  · by_cases hcase1 : n + m ≤ p + 1
-    · exact ramsey_eq_step (by omega) (h1 n m p hm hmn hp hcase1)
-    · by_cases hcase2 : 2 * p + 1 ≤ n
-      · exact ramsey_eq_step (by omega) (h2 n m p hm hmn hp hcase2)
-      · exact ramsey_eq_step (by omega) (h3 n m p hm hmn hp (by omega) (by omega))
-  · have hnm : n ≤ m := by omega
-    by_cases hcase1 : m + n ≤ p + 1
-    · exact ramsey_symm_step (by omega) (h1 m n p hn hnm hp hcase1)
-    · by_cases hcase2 : 2 * p + 1 ≤ m
-      · exact ramsey_symm_step (by omega) (h2 m n p hn hnm hp hcase2)
-      · exact ramsey_symm_step (by omega) (h3 m n p hn hnm hp (by omega) (by omega))
+  have hmem_of_le : ∀ a b : ℕ, 2 ≤ b → b ≤ a →
+      max (2 * a + 2 * b + 2 * p - 1) (a + b + 3 * p + 1) ∈
+        ramseyOrders (oddLinkedDoubleStar a b p) := by
+    intro a b hb hba
+    refine ⟨by omega, ?_⟩
+    by_cases hreg : p + 2 ≤ a + b
+    · have hmax : max (2 * a + 2 * b + 2 * p - 1) (a + b + 3 * p + 1) =
+          2 * a + 2 * b + 2 * p - 1 := by omega
+      rw [hmax]
+      exact h1 a b p hb hba hp hreg
+    · have hmax : max (2 * a + 2 * b + 2 * p - 1) (a + b + 3 * p + 1) =
+          a + b + 3 * p + 1 := by omega
+      rw [hmax]
+      by_cases hb2 : b = 2
+      · subst hb2
+        have hlen : a + 2 + 3 * p + 1 = a + 3 * p + 3 := by omega
+        rw [hlen]
+        exact h2 a p (by omega) hp (by omega)
+      · exact h3 a b p (by omega) hba hp (by omega)
+  refine ⟨?_, ?_⟩
+  · by_cases hmn : m ≤ n
+    · exact hmem_of_le n m hm hmn
+    · have hnm : n ≤ m := by omega
+      have hsym := hmem_of_le m n hn hnm
+      have hmaxeq : max (2 * n + 2 * m + 2 * p - 1) (n + m + 3 * p + 1) =
+          max (2 * m + 2 * n + 2 * p - 1) (m + n + 3 * p + 1) := by omega
+      rw [hmaxeq]
+      refine ⟨hsym.1, fun G => ?_⟩
+      rcases hsym.2 G with hc | hc
+      · exact Or.inl (oddLinkedDoubleStar_copy_symm hc)
+      · exact Or.inr (oddLinkedDoubleStar_copy_symm hc)
+  · intro N hN
+    exact max_le (ramsey_lower_bound_1 hn hm hp hN) (ramsey_lower_bound_2 hn hm hp hN)
 
 end OMA.R_ramsey_number_odd_linked_double_stars_R1
