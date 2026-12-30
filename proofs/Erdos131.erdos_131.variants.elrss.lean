@@ -3,7 +3,7 @@ import Mathlib.Combinatorics.Additive.SubsetSum
 
 namespace OMA.E131
 open Finset Erdos131
-open scoped Classical
+open scoped Classical Pointwise
 
 abbrev level {G : Type*} (H : Finset G) (d : G → ℕ) (t : ℕ) := H.filter (d · ≤ t)
 noncomputable abbrev shift {G : Type*} [AddCommGroup G] (x : G) (B : Finset G) := B.image (x + ·)
@@ -27,10 +27,9 @@ lemma delta_add {G : Type*} [AddCommGroup G] (B : Finset G) (x y : G) : delta B 
     have hsh : shift x (shift y B \ B) = shift (x + y) B \ shift x B := by
       dsimp only [shift]; rw [image_sdiff _ _ (add_right_injective _), image_image]; congr 1; ext z; simp [add_assoc]
     rw [hsh]
-    intro g hg; obtain ⟨hm, hn⟩ := mem_sdiff.1 hg
-    by_cases h : g ∈ shift x B
-    · exact mem_union_left _ (mem_sdiff.2 ⟨h, hn⟩)
-    · exact mem_union_right _ (mem_sdiff.2 ⟨hm, h⟩)
+    intro g
+    simp only [mem_sdiff,mem_union]
+    tauto
   exact (card_le_card hsub).trans ((card_union_le ..).trans_eq (by rw [shift_card]))
 
 lemma packing_contradiction {G : Type*} [AddCommGroup G] (H C : Finset G) (d : G → ℕ) (a k : ℕ)
@@ -90,8 +89,9 @@ lemma cyclic_boundary (m : ℕ) (hm : 0 < m) (B R : Finset (ZMod m)) (hr : R.Non
     ∃ x ∈ R, 4 * B.card + min (2 * (B.card + 1)) R.card ≤ 4 * (B ∪ B.image (x + ·)).card := by
   let _ : NeZero m := ⟨hm.ne'⟩
   let H := AddSubgroup.closure (R : Set (ZMod m)); let K := (H : Set (ZMod m)).toFinset
+  have hK {z : ZMod m} : z ∈ K ↔ z ∈ H := Set.mem_toFinset
   let a := R.sup (delta B)
-  have hBK : B ⊆ K := fun _ h => Set.mem_toFinset.2 (hb h)
+  have hBK : B ⊆ K := fun _ h => hK.2 (hb h)
   have hR (r : ZMod m) (h : r ∈ R) : r ∈ H := AddSubgroup.subset_closure h
   obtain ⟨r, hr', heq⟩ := exists_mem_eq_sup R hr (delta B)
   refine ⟨r, hr', ?_⟩
@@ -100,7 +100,7 @@ lemma cyclic_boundary (m : ℕ) (hm : 0 < m) (B R : Finset (ZMod m)) (hr : R.Non
   rw [hdel]
   by_contra! hbad
   have hkc := card_le_card (show R.image Neg.neg ⊆ K \ B from fun z hz' => by
-    obtain ⟨y, hy, rfl⟩ := mem_image.1 hz'; exact mem_sdiff.2 ⟨Set.mem_toFinset.2 (H.neg_mem (hR y hy)), havoid y hy⟩)
+    obtain ⟨y, hy, rfl⟩ := mem_image.1 hz'; exact mem_sdiff.2 ⟨hK.2 (H.neg_mem (hR y hy)), havoid y hy⟩)
   rw [card_image_of_injective _ neg_injective, card_sdiff_of_subset hBK] at hkc
   let X := if 2 * B.card ≤ K.card then B else K \ B
   have hX : X ⊆ K := by dsimp [X]; split <;> [exact hBK; exact sdiff_subset]
@@ -111,8 +111,10 @@ lemma cyclic_boundary (m : ℕ) (hm : 0 < m) (B R : Finset (ZMod m)) (hr : R.Non
         ext g; simp only [shift_mem, K, Set.mem_toFinset, SetLike.mem_coe]
         exact ⟨fun h => by simpa using H.add_mem h hx, fun h => H.sub_mem h hx⟩
       have hsets : (K \ shift x B) \ (K \ B) = B \ shift x B := by
-        ext g; simp only [mem_sdiff]
-        exact ⟨fun ⟨⟨hk, hn⟩, h⟩ => ⟨by by_contra hm; exact h ⟨hk, hm⟩, hn⟩, fun ⟨hb', hn⟩ => ⟨⟨hBK hb', hn⟩, fun h => h.2 hb'⟩⟩
+        ext g
+        have h : g ∈ B → g ∈ K := fun hg => hBK hg
+        simp only [mem_sdiff]
+        tauto
       have hsh : shift x (K \ B) = shift x K \ shift x B := by convert image_sdiff K B (add_right_injective x)
       rw [delta, hsh, hsg]
       convert (congrArg card hsets).trans (card_sdiff_comm (shift_card x B).symm)
@@ -135,25 +137,25 @@ lemma cyclic_boundary (m : ℕ) (hm : 0 < m) (B R : Finset (ZMod m)) (hr : R.Non
     rw [show C.card = (R ∪ R.image Neg.neg).card + 1 from card_insert_of_notMem (by simpa using hnR)]; omega
   have hC : ∀ z ∈ C, delta X z ≤ a ∧ z ∈ K := fun z h => by
     rcases mem_insert.1 h with rfl | h
-    · exact ⟨by simp [delta_zero], Set.mem_toFinset.2 H.zero_mem⟩
+    · exact ⟨by simp [delta_zero], hK.2 H.zero_mem⟩
     · rcases mem_union.1 h with hrz | hneg
-      · exact ⟨(hXB z (hR z hrz)).le.trans (le_sup hrz), Set.mem_toFinset.2 (hR z hrz)⟩
+      · exact ⟨(hXB z (hR z hrz)).le.trans (le_sup hrz), hK.2 (hR z hrz)⟩
       · obtain ⟨y, hy, rfl⟩ := mem_image.1 hneg
-        rw [delta_neg, hXB y (hR y hy)]; exact ⟨le_sup hy, Set.mem_toFinset.2 (H.neg_mem (hR y hy))⟩
+        rw [delta_neg, hXB y (hR y hy)]; exact ⟨le_sup hy, hK.2 (H.neg_mem (hR y hy))⟩
   have hD (y : ZMod m) (hy : y ∈ R) : delta X y ≤ a := (hXB y (hR y hy)).le.trans (le_sup hy)
   refine packing_contradiction K C (delta X) a X.card hXsize.1 hXsize.2.2 hXsize.2.1 (by omega)
-    (fun z h => (hC z h).2) (fun x hx y hy => Set.mem_toFinset.2 (H.add_mem (Set.mem_toFinset.1 hx) (Set.mem_toFinset.1 hy)))
-    (fun z h => (hC z h).1) (Set.mem_toFinset.2 H.zero_mem) (delta_zero X) (delta_add X) (delta_neg X) ?_ ?_
+    (fun z h => (hC z h).2) (fun x hx y hy => hK.2 (H.add_mem (hK.1 hx) (hK.1 hy)))
+    (fun z h => (hC z h).1) (hK.2 H.zero_mem) (delta_zero X) (delta_add X) (delta_neg X) ?_ ?_
   · rintro t ⟨g, hg, hgt⟩; by_contra! hgap
     have hlow : ∀ v ∈ H, delta X v ≤ t := fun v hv => by
       induction hv using AddSubgroup.closure_induction_left with
       | zero => rw [delta_zero]; omega
       | add_left x hx y hy ih =>
-        have := hgap (x + y) (Set.mem_toFinset.2 (H.add_mem (hR x hx) hy)); have := hD x hx; have := delta_add X x y; omega
+        have := hgap (x + y) (hK.2 (H.add_mem (hR x hx) hy)); have := hD x hx; have := delta_add X x y; omega
       | neg_add_cancel x hx y hy ih =>
-        have := hgap (-x + y) (Set.mem_toFinset.2 (H.add_mem (H.neg_mem (hR x hx)) hy)); have := hD x hx
+        have := hgap (-x + y) (hK.2 (H.add_mem (H.neg_mem (hR x hx)) hy)); have := hD x hx
         have htr := delta_add X (-x) y; rw [delta_neg] at htr; omega
-    exact (hlow g (Set.mem_toFinset.1 hg)).not_gt hgt
+    exact (hlow g (hK.1 hg)).not_gt hgt
   · have hsize (g : ZMod m) : X.card - delta X g = (X.filter fun y => y - g ∈ X).card := by
       have hd := card_sdiff_add_card_inter (shift g X) X; rw [shift_card] at hd
       have he : X ∩ shift g X = X.filter fun y => y - g ∈ X := by ext y; simp only [mem_inter, mem_filter, shift_mem]
@@ -162,7 +164,7 @@ lemma cyclic_boundary (m : ℕ) (hm : 0 < m) (B R : Finset (ZMod m)) (hr : R.Non
       have he : K.filter (fun g => y - g ∈ X) = X.image (y - ·) := by
         ext g; refine ⟨fun hg => mem_image.2 ⟨y - g, (mem_filter.1 hg).2, by abel⟩, fun hg => ?_⟩
         obtain ⟨z, hz, rfl⟩ := mem_image.1 hg
-        exact mem_filter.2 ⟨Set.mem_toFinset.2 (H.sub_mem (Set.mem_toFinset.1 (hX hy)) (Set.mem_toFinset.1 (hX hz))), by simpa using hz⟩
+        exact mem_filter.2 ⟨hK.2 (H.sub_mem (hK.1 (hX hy)) (hK.1 (hX hz))), by simpa using hz⟩
       rw [he, card_image_of_injective _ sub_right_injective]
     calc _ = ∑ g ∈ K, (X.card - delta X g) := by
           simp only [card_filter]; rw [sum_comm]; refine sum_congr rfl fun g _ => ?_
@@ -270,28 +272,20 @@ lemma olson {m : ℕ} (hm : 0 < m) (S : Finset (ZMod m)) (hzero : ∀ T ⊆ S, T
               · exact hdrop
               · exact hgenV (hgen ha)) ?_
           rw [card_insert_of_notMem hxP, b]
-          have hinsP : (insert x P).subsetSum = P.subsetSum ∪ P.subsetSum.image (x + ·) := by
-            ext a; constructor
-            · intro ha; obtain ⟨T, hT, rfl⟩ := mem_subsetSum_iff.1 ha
-              by_cases hm' : x ∈ T
-              · exact mem_union_right _ (mem_image.2 ⟨∑ y ∈ T.erase x, y,
-                  mem_subsetSum_iff.2 ⟨_, fun y hy => (mem_insert.1 (hT (mem_of_mem_erase hy))).resolve_left (ne_of_mem_erase hy), rfl⟩,
-                  by simpa [add_comm] using sum_erase_add T id hm'⟩)
-              · exact mem_union_left _ (mem_subsetSum_iff.2 ⟨T, fun y hy => (mem_insert.1 (hT hy)).resolve_left fun h => hm' (h ▸ hy), rfl⟩)
-            · intro ha; rcases mem_union.1 ha with hp | hi
-              · exact subsetSum_mono (subset_insert _ _) hp
-              · obtain ⟨z, hz, rfl⟩ := mem_image.1 hi; obtain ⟨T, hT, rfl⟩ := mem_subsetSum_iff.1 hz
-                exact mem_subsetSum_iff.2 ⟨insert x T, insert_subset_insert _ hT, sum_insert fun h => hxP (hT h)⟩
-          rw [← hinsP] at hinc; have := min_le_min (by omega : 2 * (b S.card P.card + 1) ≤ 2 * (P.subsetSum.card + 1)) (by omega : S.card - P.card ≤ R.card); omega
+          have hsub : P.subsetSum ∪ P.subsetSum.image (x + ·) ⊆ (insert x P).subsetSum :=
+            union_subset (subsetSum_mono (subset_insert _ _))
+              (by simpa [vadd_finset_def] using vadd_finset_subsetSum_subset_subsetSum_insert hxP)
+          have := card_le_card hsub
+          have := min_le_min (by omega : 2 * (b S.card P.card + 1) ≤ 2 * (P.subsetSum.card + 1)) (by omega : S.card - P.card ≤ R.card)
+          omega
         · have hvS : V ⊂ S := hV.trans_le (hpart ▸ subset_union_right)
           have hsmall := ih V hvS fun T hT => hzero T (hT.trans hvS.le)
           have hdbl : 2 * V.subsetSum.card ≤ R.subsetSum.card := by
             rw [← hins]; let H := AddSubgroup.closure (V : Set (ZMod m))
             have hsub {y} (hy : y ∈ V.subsetSum) : y ∈ H := by obtain ⟨T, hT, rfl⟩ := mem_subsetSum_iff.1 hy; exact H.sum_mem fun t ht => AddSubgroup.subset_closure (hT ht)
             let B := V.subsetSum.image (x + ·)
-            have hB : B ⊆ (insert x V).subsetSum := fun y hy => by
-              obtain ⟨z, hz, rfl⟩ := mem_image.1 hy; obtain ⟨T, hT, rfl⟩ := mem_subsetSum_iff.1 hz
-              exact mem_subsetSum_iff.2 ⟨insert x T, insert_subset_insert _ hT, sum_insert fun h => hdrop (AddSubgroup.subset_closure (hT h))⟩
+            have hB : B ⊆ (insert x V).subsetSum := by
+              simpa [B,vadd_finset_def] using vadd_finset_subsetSum_subset_subsetSum_insert (notMem_erase x R)
             have hd' : Disjoint V.subsetSum B := disjoint_left.2 fun y hy hyB => by
               obtain ⟨z, hz, rfl⟩ := mem_image.1 hyB; exact hdrop (by simpa using H.sub_mem (hsub hy) (hsub hz))
             have hb' := card_le_card (union_subset (subsetSum_mono (subset_insert x V)) hB)
